@@ -68,7 +68,6 @@ def validate_schemas(repo_root: Path) -> list[str]:
 
 def validate_receipt_obj(r: dict[str, Any], label: str = "receipt.json") -> list[str]:
     errs: list[str] = []
-    req_objs = ("system", "hardware", "cost", "latency", "budget", "dispositions")
     if r.get("schema_version") != "gmes.receipt.v1" or r.get("protocol_version") != PROTOCOL_VERSION or r.get("track") not in TRACKS:
         errs.append(f"{label}: invalid schema_version, protocol_version, or track")
     if not isinstance(r.get("cohort_id"), str) or len(r["cohort_id"]) < 2 or not isinstance(r.get("n_assigned"), int) or isinstance(r.get("n_assigned"), bool) or r["n_assigned"] < 1:
@@ -79,9 +78,17 @@ def validate_receipt_obj(r: dict[str, Any], label: str = "receipt.json") -> list
     rp = r.get("reader_profile_sha256")
     if rp is not None and not _HEX64_RE.match(str(rp)):
         errs.append(f"{label}: invalid reader_profile_sha256")
-    for k in req_objs:
-        if not isinstance(r.get(k), dict):
-            errs.append(f"{label}: missing object '{k}'")
+    req_nested = {
+        "system": ("name", "version", "extractor_tier", "ingest_llm", "embeddings", "reproducible_command", "prior_exposure_declared"),
+        "hardware": ("platform", "machine", "python", "jobs", "calibration_anchor_ms"),
+        "cost": ("ingest_usd", "read_usd", "total_usd", "cost_metered", "ingest_llm_tokens", "search_llm_tokens", "reader_prompt_tokens", "reader_output_tokens"),
+        "latency": ("median_ingest_ms", "median_search_ms", "median_e2e_ms"),
+        "budget": ("max_bytes", "mean_context_bytes", "truncated_cases", "mean_tool_calls"),
+        "dispositions": (),
+    }
+    for k, subkeys in req_nested.items():
+        if not isinstance(r.get(k), dict) or any(sk not in r[k] for sk in subkeys):
+            errs.append(f"{label}: missing object or required fields in '{k}'")
     if (r.get("system") or {}).get("extractor_tier") not in EXTRACTOR_TIERS:
         errs.append(f"{label}: invalid system.extractor_tier")
     disp = r.get("dispositions") or {}
@@ -96,7 +103,7 @@ def validate_submissions(repo_root: Path) -> list[str]:
     errs, sroot = [], repo_root / "submissions"
     if not sroot.is_dir():
         return errs
-    folders = sorted({p.parent for p in sroot.rglob("*.json")})
+    folders = sorted({(p.parent.parent if p.parent.name == "verdict_commits" else p.parent) for p in sroot.rglob("*.json")})
     for folder in folders:
         rel = str(folder.relative_to(repo_root))
         for req in ("entry.json", "receipt.json", "answers.json"):

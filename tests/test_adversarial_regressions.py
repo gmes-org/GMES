@@ -227,6 +227,44 @@ class TestAdversarialRegressions(unittest.TestCase):
             ok2, errs2, _ = validate_repo(fake)
             self.assertFalse(ok2)
             self.assertTrue(any("missing receipt.json" in e for e in errs2))
+            shutil.rmtree(sub)
+
+            # P1-A & P2-A: valid submission WITH verdict_commits/*.json passes, while empty nested receipt objs fail
+            from gmes.readers import read_run
+            from gmes.runner import run_cohort
+            from gmes.cohort import export_cohort
+            cohort = Path(tmp) / "sc.jsonl"
+            export_cohort(FIXTURE, cohort, cohort_id="sub-v1", n=2)
+            cmd = f'"{sys.executable}" "{REPO / "adapters" / "bm25_packer_track1b.py"}"'
+            run_cohort(cohort, cmd, Path(tmp) / "sr", track="1B", system_name="SubSys")
+            vsub = fake / "submissions" / "sub-v1" / "1B" / "subsys"
+            rcpt = read_run(Path(tmp) / "sr", cohort, vsub, backend="mock")
+            (vsub / "entry.json").write_text(json.dumps(rcpt["system"]), encoding="utf-8")
+            (vsub / "verdict_commits").mkdir()
+            (vsub / "verdict_commits" / "lab_a.json").write_text(json.dumps({"packet_sha256": "0" * 64, "verdict_sha256": "1" * 64}), encoding="utf-8")
+            ok3, errs3, _ = validate_repo(fake)
+            self.assertTrue(ok3, f"Spec-compliant verdict_commits/ rejected: {errs3}")
+
+            bad_rcpt = json.loads((vsub / "receipt.json").read_text(encoding="utf-8"))
+            bad_rcpt["hardware"] = {}
+            (vsub / "receipt.json").write_text(json.dumps(bad_rcpt), encoding="utf-8")
+            ok4, errs4, _ = validate_repo(fake)
+            self.assertFalse(ok4)
+            self.assertTrue(any("hardware" in e for e in errs4))
+
+    def test_p1_b_urlerror_timeout_classified_as_timeout(self) -> None:
+        from unittest.mock import patch
+        from urllib.error import URLError
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cohort = root / "c.jsonl"
+            export_cohort(FIXTURE, cohort, cohort_id="to-v1", n=2)
+            cmd = f'"{sys.executable}" "{REPO / "adapters" / "bm25_packer_track1b.py"}"'
+            run_cohort(cohort, cmd, root / "run", track="1B", system_name="ToSys")
+            with patch("gmes.readers.urlopen", side_effect=URLError(TimeoutError("connect timed out"))):
+                rcpt = read_run(root / "run", cohort, root / "rd", backend="ollama", model="m")
+            self.assertEqual(rcpt["dispositions"]["timeout"], 2)
+            self.assertEqual(rcpt["dispositions"]["transport_error"], 0)
 
 
 if __name__ == "__main__":

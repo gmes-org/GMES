@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, os, re, subprocess, tempfile
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from . import DISPOSITIONS, ERROR_DISPOSITIONS, sha256_json
 from .budget import approx_tokens
@@ -119,10 +119,10 @@ def read_run(run_dir: Path, cohort_path: Path, out_dir: Path, *, backend: str = 
                 else:
                     res = _agy_answer(prompt, profile)
                 row = {"case_id": cid, "context_bytes": rec["context_bytes"], "disposition": "truncated_max_tokens" if res["stop_reason"] == "length" else "pending_grade", **res}
-            except (TimeoutError, subprocess.TimeoutExpired):
-                row = {"case_id": cid, "answer": None, "stop_reason": "timeout", "prompt_tokens": 0, "output_tokens": 0, "context_bytes": rec["context_bytes"], "read_usd": 0.0, "disposition": "timeout"}
-            except Exception:
-                row = {"case_id": cid, "answer": None, "stop_reason": "transport_error", "prompt_tokens": 0, "output_tokens": 0, "context_bytes": rec["context_bytes"], "read_usd": 0.0, "disposition": "transport_error"}
+            except Exception as exc:
+                is_to = isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)) or (isinstance(exc, URLError) and isinstance(exc.reason, TimeoutError))
+                d = "timeout" if is_to else "transport_error"
+                row = {"case_id": cid, "answer": None, "stop_reason": d, "prompt_tokens": 0, "output_tokens": 0, "context_bytes": rec["context_bytes"], "read_usd": 0.0, "disposition": d}
         disp[row["disposition"]] += 1
         answers.append(row)
     out_dir.mkdir(parents=True, exist_ok=True)
