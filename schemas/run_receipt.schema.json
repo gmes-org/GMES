@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gmes.org/schemas/v1/run_receipt.schema.json",
+  "title": "GMES v1 Run Receipt & Lifecycle Cost Accounting",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "track",
+    "cohort_id",
+    "n_assigned",
+    "dataset_sha256",
+    "manifest_sha256",
+    "runner_sha256",
+    "adapter_sha256",
+    "reader_profile_sha256",
+    "system",
+    "hardware",
+    "cost",
+    "latency",
+    "budget",
+    "dispositions"
+  ],
+  "properties": {
+    "schema_version": { "const": "gmes.receipt.v1" },
+    "protocol_version": { "const": "gmes-v1.0" },
+    "track": { "type": "string", "enum": ["1A", "1B", "2"] },
+    "cohort_id": { "type": "string", "minLength": 2 },
+    "n_assigned": { "type": "integer", "minimum": 1 },
+    "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "manifest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "runner_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "adapter_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "reader_profile_sha256": { "type": ["string", "null"] },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "extractor_tier", "ingest_llm", "embeddings", "reproducible_command", "prior_exposure_declared"],
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "version": { "type": "string", "minLength": 1 },
+        "extractor_tier": { "type": "string", "enum": ["zero_llm", "standard_pinned_llm", "native_custom_llm"] },
+        "ingest_llm": { "type": "string", "minLength": 1 },
+        "embeddings": { "type": "string", "minLength": 1 },
+        "reranker": { "type": "string" },
+        "reproducible_command": { "type": "string", "minLength": 1 },
+        "prior_exposure_declared": { "type": "boolean" }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "machine", "python", "jobs", "calibration_anchor_ms"],
+      "properties": {
+        "platform": { "type": "string", "minLength": 1 },
+        "machine": { "type": "string", "minLength": 1 },
+        "python": { "type": "string", "minLength": 1 },
+        "jobs": { "type": "integer", "minimum": 1 },
+        "calibration_anchor_ms": { "type": "number", "minimum": 0 }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ingest_usd", "read_usd", "total_usd", "cost_metered", "ingest_llm_tokens", "search_llm_tokens", "reader_prompt_tokens", "reader_output_tokens"],
+      "properties": {
+        "ingest_usd": { "type": "number", "minimum": 0 },
+        "read_usd": { "type": "number", "minimum": 0 },
+        "total_usd": { "type": "number", "minimum": 0 },
+        "cost_metered": { "type": "boolean" },
+        "ingest_llm_tokens": { "type": "integer", "minimum": 0 },
+        "search_llm_tokens": { "type": "integer", "minimum": 0 },
+        "reader_prompt_tokens": { "type": "integer", "minimum": 0 },
+        "reader_output_tokens": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "latency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["median_ingest_ms", "median_search_ms", "median_e2e_ms"],
+      "properties": {
+        "median_ingest_ms": { "type": "number", "minimum": 0 },
+        "median_search_ms": { "type": "number", "minimum": 0 },
+        "median_e2e_ms": { "type": "number", "minimum": 0 }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_bytes", "mean_context_bytes", "truncated_cases", "mean_tool_calls"],
+      "properties": {
+        "max_bytes": { "type": "integer", "minimum": 1 },
+        "mean_context_bytes": { "type": "number", "minimum": 0 },
+        "truncated_cases": { "type": "integer", "minimum": 0 },
+        "mean_tool_calls": { "type": "number", "minimum": 0 }
+      }
+    },
+    "dispositions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scored_correct",
+        "scored_incorrect",
+        "abstained_correct",
+        "abstained_false_positive",
+        "abstained_missed",
+        "timeout",
+        "transport_error",
+        "truncated_max_tokens",
+        "budget_violation",
+        "tool_violation",
+        "pending_grade"
+      ],
+      "properties": {
+        "scored_correct": { "type": "integer", "minimum": 0 },
+        "scored_incorrect": { "type": "integer", "minimum": 0 },
+        "abstained_correct": { "type": "integer", "minimum": 0 },
+        "abstained_false_positive": { "type": "integer", "minimum": 0 },
+        "abstained_missed": { "type": "integer", "minimum": 0 },
+        "timeout": { "type": "integer", "minimum": 0 },
+        "transport_error": { "type": "integer", "minimum": 0 },
+        "truncated_max_tokens": { "type": "integer", "minimum": 0 },
+        "budget_violation": { "type": "integer", "minimum": 0 },
+        "tool_violation": { "type": "integer", "minimum": 0 },
+        "pending_grade": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

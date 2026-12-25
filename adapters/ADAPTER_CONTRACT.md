@@ -1,0 +1,141 @@
+# GMES v1.0 Adapter Contract
+
+Every memory system connects to GMES as an isolated child process communicating via **newline-delimited JSON (JSONL)** over `stdin` and `stdout`. Diagnostic logs MUST go to `stderr` only.
+
+This contract is language-agnostic (Python, Go, Rust, Node.js, or compiled binary) and enforces **physical two-stage causal isolation** so the memory system never receives the test query or query timestamp before ingestion completes.
+
+---
+
+## Stage 1: Ingestion (All Tracks)
+
+The runner spawns one fresh process per case and writes one JSON object on line 1 of `stdin`:
+
+```json
+{
+  "op": "ingest",
+  "track": "1A",
+  "turns": [
+    {
+      "turn_id": "s000t000",
+      "session": "s000",
+      "date": "2023-05-20T08:34:00Z",
+      "date_raw": "2023/05/20 (Sat) 08:34",
+      "role": "user",
+      "text": "My bicycle is bright purple."
+    }
+  ]
+}
+```
+
+Notice what is **physically absent** from Stage 1: `question`, `query_date`, `case_id`, dataset name, and category labels.
+
+The adapter ingests all turns until fully searchable (including any background consolidation or indexing), then flushes one JSON line to `stdout`:
+
+```json
+{
+  "ok": true,
+  "version": "my-engine-1.0.0",
+  "ingest_ms": 14.2,
+  "ingest_llm_tokens": 0,
+  "ingest_embedding_calls": 0,
+  "ingest_usd": 0.0
+}
+```
+
+---
+
+## Stage 2A: Passive Single-Turn Query (Track 1A and Track 1B)
+
+After receiving Stage 1 `ok: true`, the runner sends line 2 on `stdin`:
+
+```json
+{
+  "op": "query",
+  "question": "What color is my bicycle?",
+  "query_date": "2023-05-30T22:17:00Z",
+  "query_date_raw": "2023/05/30 (Tue) 22:17",
+  "max_items": 10,
+  "max_bytes": 16000
+}
+```
+
+### Track 1A Response (Passive Turn Ranking)
+Return at most `max_items` unique canonical `turn_id` values from Stage 1, ordered best first:
+
+```json
+{
+  "ok": true,
+  "ranked_turn_ids": ["s000t000"],
+  "search_ms": 1.8,
+  "search_llm_tokens": 0,
+  "search_usd": 0.0
+}
+```
+
+### Track 1B Response (Passive Native Context)
+Return an ordered list of system-assembled evidence `items`. The runner formats each item as `[session | date | kind] text\n` and enforces the hard `max_bytes` UTF-8 ceiling inclusive of headers:
+
+```json
+{
+  "ok": true,
+  "items": [
+    {
+      "text": "user: My bicycle is bright purple.",
+      "session": "s000",
+      "date": "2023-05-20T08:34:00Z",
+      "kind": "user"
+    }
+  ],
+  "search_ms": 2.4,
+  "search_llm_tokens": 0,
+  "search_usd": 0.0
+}
+```
+
+---
+
+## Stage 2B: Bounded Active Memory (Track 2)
+
+After Stage 1 `ok: true`, the runner sends:
+
+```json
+{"op": "list_tools"}
+```
+
+The adapter replies with its read-only memory tool catalog:
+
+```json
+{
+  "ok": true,
+  "tools": [
+    {"name": "search", "description": "Search ingested memory by keywords"}
+  ]
+}
+```
+
+The runner then executes bounded read-only tool rounds (default `max_turns <= 6`, `max_tool_calls <= 12`, `max_cumulative_memory_bytes <= 24000`):
+
+```json
+{
+  "op": "tool_call",
+  "tool": "search",
+  "arguments": {"query": "bicycle color", "limit": 5},
+  "query_date": "2023-05-30T22:17:00Z"
+}
+```
+
+Adapter reply:
+
+```json
+{
+  "ok": true,
+  "items": [
+    {"text": "My bicycle is bright purple.", "session": "s000", "date": "2023-05-20T08:34:00Z", "kind": "user"}
+  ],
+  "tool_ms": 1.1,
+  "tool_llm_tokens": 0,
+  "tool_usd": 0.0
+}
+```
+
+Finally, the runner sends `{"op": "close"}` and closes `stdin`. The adapter should dispose of temporary per-case storage and exit `0`.
