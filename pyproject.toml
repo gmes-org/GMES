@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gmes"
+version = "1.0.0a1"
+description = "General Memory Evaluation Standard (GMES) - Open black-box memory evaluation protocol and minimal auditable reference runner"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Homepage = "https://gmes.org"
+
+[project.scripts]
+gmes = "gmes.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gmes*"]

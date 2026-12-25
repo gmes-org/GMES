@@ -1,0 +1,131 @@
+"""Deterministic cohort selection, prior-exposure union exclusion, and blind envelopes."""
+from __future__ import annotations
+from collections import defaultdict
+from datetime import datetime, timezone
+import json, re
+from pathlib import Path
+from typing import Any, Iterable
+from . import PROTOCOL_VERSION, sha256_bytes, sha256_json
+
+_LME_DATE_RE = re.compile(r"(\d{4})/(\d{1,2})/(\d{1,2})(?:\s*\([^)]*\))?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?")
+
+
+def parse_iso_date(raw: str) -> str:
+    s = (raw or "").strip()
+    if not s:
+        return "1970-01-01T00:00:00Z"
+    m = _LME_DATE_RE.search(s)
+    if m:
+        y, mo, d, hh, mm, ss = (int(x or 0) for x in m.groups())
+        return f"{y:04d}-{mo:02d}-{d:02d}T{hh:02d}:{mm:02d}:{ss:02d}Z"
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return s
+
+
+def load_exclusions(paths: Iterable[Path]) -> set[str]:
+    """Return the union of all prior-exposure IDs declared across participating labs."""
+    excluded: set[str] = set()
+    for path in paths:
+        raw = path.read_text(encoding="utf-8").strip()
+        if not raw:
+            continue
+        if path.suffix.lower() == ".json":
+            data = json.loads(raw)
+            if isinstance(data, list):
+                excluded.update(str(x) for x in data if x)
+            elif isinstance(data, dict):
+                for key in ("excluded_ids", "question_ids", "ids"):
+                    if isinstance(data.get(key), list):
+                        excluded.update(str(x) for x in data[key] if x)
+        else:
+            excluded.update(ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#"))
+    return excluded
+
+
+def is_abstention_row(row: dict[str, Any]) -> bool:
+    return row["is_abstention"] if isinstance(row.get("is_abstention"), bool) else str(row.get("question_id", "")).endswith("_abs")
+
+
+def select_cohort(rows: list[dict[str, Any]], *, n: int, abs_quota: int = 0, seed: str = "gmes-v1-cohort", excluded_ids: set[str] | None = None) -> list[dict[str, Any]]:
+    if n <= 0 or abs_quota < 0 or abs_quota > n:
+        raise ValueError("Invalid n or abs_quota")
+    qids = [str(r["question_id"]) for r in rows]
+    if len(set(qids)) != len(qids):
+        raise ValueError("Duplicate question_id in source dataset")
+    excl = excluded_ids or set()
+    eligible = [r for r in rows if str(r["question_id"]) not in excl]
+    key_fn = lambda r: sha256_bytes(f"{seed}:{r['question_id']}".encode("utf-8"))
+    abs_pool = sorted((r for r in eligible if is_abstention_row(r)), key=key_fn)
+    ans_pool = [r for r in eligible if not is_abstention_row(r)]
+    if len(abs_pool) < abs_quota or len(ans_pool) < (n - abs_quota):
+        raise ValueError(f"Insufficient eligible rows after exclusions (ans={len(ans_pool)}, abs={len(abs_pool)})")
+    buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in ans_pool:
+        buckets[str(r.get("question_type") or "default")].append(r)
+    for cat in buckets:
+        buckets[cat].sort(key=key_fn)
+    picked, cats, idx = [], sorted(buckets), {c: 0 for c in sorted(buckets)}
+    while len(picked) < n - abs_quota:
+        for c in cats:
+            if len(picked) < n - abs_quota and idx[c] < len(buckets[c]):
+                picked.append(buckets[c][idx[c]])
+                idx[c] += 1
+    return sorted(picked + abs_pool[:abs_quota], key=key_fn)
+
+
+def build_blind_envelope(row: dict[str, Any], cohort_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Strip dataset/answer markers and emit a schema-valid blind envelope + private gold record."""
+    qid = str(row["question_id"])
+    case_id = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
+    is_abs = is_abstention_row(row)
+    ans_sids = set(row.get("answer_session_ids") or [])
+    turns, gold_sessions = [], []
+    for i, (sid, date_raw, msgs) in enumerate(zip(row["haystack_session_ids"], row["haystack_dates"], row["haystack_sessions"], strict=True)):
+        alias, iso_date = f"s{i:03d}", parse_iso_date(str(date_raw))
+        if sid in ans_sids:
+            gold_sessions.append(alias)
+        for j, m in enumerate(msgs):
+            role = str(m.get("role") or "user").lower()
+            turns.append({
+                "turn_id": f"{alias}t{j:03d}", "session": alias, "date": iso_date, "date_raw": str(date_raw),
+                "role": role if role in ("user", "assistant", "system", "tool") else "user",
+                "text": str(m.get("content", m.get("text", ""))),
+            })
+    if not turns:
+        raise ValueError(f"Case {qid} has zero turns")
+    q_raw = str(row.get("question_date") or "")
+    envelope = {
+        "schema_version": "gmes.envelope.v1", "case_id": case_id, "cohort_id": cohort_id, "is_abstention": is_abs,
+        "question": str(row["question"]), "query_date": parse_iso_date(q_raw), "query_date_raw": q_raw, "turns": turns,
+    }
+    gold = {
+        "case_id": case_id, "source_question_id": qid, "category": str(row.get("question_type") or "default"),
+        "reference": str(row.get("answer", "")), "is_abstention": is_abs, "gold_sessions": sorted(set(gold_sessions)),
+    }
+    return envelope, gold
+
+
+def export_cohort(source_path: Path, out_jsonl: Path, *, cohort_id: str, n: int, abs_quota: int = 0, seed: str = "gmes-v1-cohort", exclude_paths: Iterable[Path] = ()) -> dict[str, Any]:
+    raw = source_path.read_bytes()
+    excluded = load_exclusions(exclude_paths)
+    picked = select_cohort(json.loads(raw.decode("utf-8")), n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
+    pairs = [build_blind_envelope(row, cohort_id) for row in picked]
+    envelopes, golds = [p[0] for p in pairs], [p[1] for p in pairs]
+    out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    out_jsonl.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in envelopes) + "\n", encoding="utf-8")
+    out_jsonl.with_suffix(".gold.private.json").write_text(json.dumps(golds, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    n_abs = sum(1 for e in envelopes if e["is_abstention"])
+    manifest = {
+        "protocol_version": PROTOCOL_VERSION, "cohort_id": cohort_id, "seed": seed,
+        "n_assigned": len(envelopes), "abs_quota": n_abs,
+        "confirmatory_eligible": len(envelopes) >= 200 and n_abs > 0,
+        "dataset_sha256": sha256_bytes(raw), "exclusions_count": len(excluded),
+        "exclusions_sha256": sha256_json(sorted(excluded)), "cohort_sha256": sha256_bytes(out_jsonl.read_bytes()),
+        "case_ids": [e["case_id"] for e in envelopes],
+    }
+    manifest["manifest_sha256"] = sha256_json(manifest)
+    out_jsonl.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return manifest

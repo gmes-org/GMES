@@ -1,0 +1,36 @@
+name: Verify GMES v1
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }} (zero pip dependencies)
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run GMES CI validation gates (<= 1,200 core LOC, schemas, zero em dashes, submissions)
+        run: python -m gmes validate --repo .
+
+      - name: Run offline unit, causal isolation, blinding, and statistical tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run CLI end-to-end smoke check (Track 1A, 1B, and 2)
+        run: |
+          python -m gmes export --source tests/fixtures/smoke_dataset.json --cohort ci-smoke --n 6 --abs-quota 1 --out tmp/ci_cohort.jsonl
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1A --adapter "python adapters/bm25_track1a.py" --name bm25-1a --out tmp/run_1a
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-1b --out tmp/run_1b
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 2 --adapter "python adapters/mock_active_track2.py" --name active-2 --out tmp/run_2
+          python -m gmes read --run tmp/run_1b --cohort tmp/ci_cohort.jsonl --backend mock --out tmp/read_1b

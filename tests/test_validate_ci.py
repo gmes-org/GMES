@@ -1,0 +1,49 @@
+"""Tests for CI repository gates: <= 1,200 core LOC, schemas, zero em dashes, and submissions."""
+from __future__ import annotations
+import json, shutil, tempfile, unittest
+from pathlib import Path
+from gmes import CORE_LOC_LIMIT
+from gmes.validate import validate_repo
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+class TestValidateCI(unittest.TestCase):
+    def test_live_repo_passes_all_ci_gates(self) -> None:
+        ok, errs, info = validate_repo(REPO)
+        self.assertTrue(ok, f"Repo validation failed: {errs}")
+        self.assertLessEqual(info["core_loc"], CORE_LOC_LIMIT)
+
+    def test_ci_gates_fail_closed_on_violations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "repo"
+            shutil.copytree(REPO / "gmes", fake / "gmes")
+            shutil.copytree(REPO / "schemas", fake / "schemas")
+            shutil.copytree(REPO / "suites", fake / "suites")
+            (fake / "submissions").mkdir()
+
+            # 1. Em dash violation
+            (fake / "BAD.md").write_text("No em dash \u2014 allowed\n", encoding="utf-8")
+            ok, errs, _ = validate_repo(fake)
+            self.assertFalse(ok)
+            self.assertTrue(any("Em dashes" in e for e in errs))
+            (fake / "BAD.md").unlink()
+
+            # 2. Core LOC budget exceeded
+            (fake / "gmes" / "bloat.py").write_text("\n".join(f"x_{i} = {i}" for i in range(400)) + "\n", encoding="utf-8")
+            ok, errs, _ = validate_repo(fake)
+            self.assertFalse(ok)
+            self.assertTrue(any("Core LOC budget exceeded" in e for e in errs))
+            (fake / "gmes" / "bloat.py").unlink()
+
+            # 3. Broken submission receipt (disposition sum != n_assigned)
+            sub = fake / "submissions" / "c1" / "1B" / "bad-sys"
+            sub.mkdir(parents=True)
+            (sub / "receipt.json").write_text(json.dumps({"schema_version": "gmes.receipt.v1", "n_assigned": 5}), encoding="utf-8")
+            ok, errs, _ = validate_repo(fake)
+            self.assertFalse(ok)
+            self.assertTrue(any("missing entry.json" in e for e in errs))
+
+
+if __name__ == "__main__":
+    unittest.main()
