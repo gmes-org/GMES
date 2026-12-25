@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gmes.org/schemas/v1/case_envelope.schema.json",
+  "title": "GMES v1 Blind Case Envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "cohort_id",
+    "question",
+    "query_date",
+    "turns"
+  ],
+  "properties": {
+    "schema_version": { "const": "gmes.envelope.v1" },
+    "case_id": { "type": "string", "pattern": "^case_[0-9a-f]{8,24}$" },
+    "cohort_id": { "type": "string", "minLength": 2, "maxLength": 64 },
+    "question": { "type": "string", "minLength": 1 },
+    "query_date": { "type": "string", "minLength": 10 },
+    "query_date_raw": { "type": "string" },
+    "turns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["turn_id", "session", "date", "role", "text"],
+        "properties": {
+          "turn_id": { "type": "string", "pattern": "^s[0-9]{3,}t[0-9]{3,}$" },
+          "session": { "type": "string", "pattern": "^s[0-9]{3,}$" },
+          "date": { "type": "string", "minLength": 10 },
+          "date_raw": { "type": "string" },
+          "role": { "type": "string", "enum": ["user", "assistant", "system", "tool"] },
+          "text": { "type": "string" }
+        }
+      }
+    }
+  }
+}

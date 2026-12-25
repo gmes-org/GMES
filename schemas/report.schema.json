@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gmes.org/schemas/v1/report.schema.json",
+  "title": "GMES v1 Statistical & Paired Comparison Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "cohort_id",
+    "track",
+    "n_assigned",
+    "confirmatory",
+    "systems",
+    "pairwise"
+  ],
+  "properties": {
+    "schema_version": { "const": "gmes.report.v1" },
+    "protocol_version": { "const": "gmes-v1.0" },
+    "cohort_id": { "type": "string", "minLength": 2 },
+    "track": { "type": "string", "enum": ["1A", "1B", "2"] },
+    "n_assigned": { "type": "integer", "minimum": 1 },
+    "confirmatory": { "type": "boolean" },
+    "inter_rater": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["graders", "raw_agreement", "cohens_kappa", "disagreements"],
+      "properties": {
+        "graders": { "type": "array", "items": { "type": "string" } },
+        "raw_agreement": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cohens_kappa": { "type": "number", "minimum": -1, "maximum": 1 },
+        "disagreements": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "systems": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "n_assigned", "itt_correct", "itt_accuracy", "wilson_ci_95", "equivalence_tier", "dispositions"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "n_assigned": { "type": "integer", "minimum": 1 },
+          "itt_correct": { "type": "integer", "minimum": 0 },
+          "itt_accuracy": { "type": "number", "minimum": 0, "maximum": 1 },
+          "wilson_ci_95": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "equivalence_tier": { "type": "integer", "minimum": 1 },
+          "dispositions": { "type": "object" },
+          "total_usd": { "type": ["number", "null"] },
+          "median_e2e_ms": { "type": ["number", "null"] },
+          "calibration_anchor_ms": { "type": ["number", "null"] }
+        }
+      }
+    },
+    "pairwise": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "system_a",
+          "system_b",
+          "n_paired",
+          "both",
+          "a_only",
+          "b_only",
+          "neither",
+          "diff_pp",
+          "newcombe_ci_95_pp",
+          "mcnemar_exact_p",
+          "holm_adjusted_p",
+          "significant_005"
+        ],
+        "properties": {
+          "system_a": { "type": "string" },
+          "system_b": { "type": "string" },
+          "n_paired": { "type": "integer", "minimum": 0 },
+          "both": { "type": "integer", "minimum": 0 },
+          "a_only": { "type": "integer", "minimum": 0 },
+          "b_only": { "type": "integer", "minimum": 0 },
+          "neither": { "type": "integer", "minimum": 0 },
+          "diff_pp": { "type": "number" },
+          "newcombe_ci_95_pp": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          },
+          "mcnemar_exact_p": { "type": "number", "minimum": 0, "maximum": 1 },
+          "holm_adjusted_p": { "type": "number", "minimum": 0, "maximum": 1 },
+          "significant_005": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+name: Verify GMES v1
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12"]
+        exclude:
+          - os: windows-latest
+            python-version: "3.10"
+          - os: windows-latest
+            python-version: "3.12"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }} (zero pip dependencies)
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run GMES CI validation gates (<= 1,200 core LOC, stdlib-only AST, schemas, zero em dashes, submissions)
+        run: python -m gmes validate --repo .
+
+      - name: Run full offline unit, causal isolation, blinding, statistical, and adversarial regression tests
+        run: python -W error::ResourceWarning -m unittest discover -s tests -v
+
+      - name: Run full end-to-end CLI smoke pipeline (export -> run -> read -> blind -> commit -> grade -> stats)
+        shell: bash
+        run: |
+          python -m gmes export --source tests/fixtures/smoke_dataset.json --cohort ci-smoke --n 6 --abs-quota 1 --out tmp/ci_cohort.jsonl
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1A --adapter "python adapters/bm25_track1a.py" --name bm25-1a --out tmp/run_1a
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-1b-a --out tmp/run_1b_a
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-1b-b --out tmp/run_1b_b
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 2 --adapter "python adapters/mock_active_track2.py" --name active-2 --out tmp/run_2
+          python -m gmes read --run tmp/run_1b_a --cohort tmp/ci_cohort.jsonl --backend mock --out tmp/read_a
+          python -m gmes read --run tmp/run_1b_b --cohort tmp/ci_cohort.jsonl --backend mock --out tmp/read_b
+          python -m gmes blind --reads tmp/read_a tmp/read_b --cohort tmp/ci_cohort.jsonl --gold tmp/ci_cohort.gold.private.json --out tmp/blind
+          python -c "import json, hashlib, pathlib; p = pathlib.Path('tmp/blind/blind_packet.json'); sha = hashlib.sha256(p.read_bytes()).hexdigest(); d = json.loads(p.read_text()); v = lambda gid, lab: {'schema_version': 'gmes.verdict.v1', 'packet_sha256': sha, 'grader_id': gid, 'grader_lab': lab, 'grader_kind': 'human', 'independent_no_trace_exposure': True, 'verdicts': [{'item_id': it['item_id'], 'scores': {l: True for l in d['labels']}} for it in d['items']]}; pathlib.Path('tmp/v1.json').write_text(json.dumps(v('g1', 'LabA'))); pathlib.Path('tmp/v2.json').write_text(json.dumps(v('g2', 'LabB')))"
+          python -m gmes commit --verdict tmp/v1.json --out tmp/c1.json
+          python -m gmes commit --verdict tmp/v2.json --out tmp/c2.json
+          python -m gmes grade --blind tmp/blind --verdicts tmp/v1.json tmp/v2.json --commits tmp/c1.json tmp/c2.json
+          python -m gmes stats --graded tmp/blind/graded.json --out tmp/report
+          test -f tmp/report/report.json && test -f tmp/report/report.md

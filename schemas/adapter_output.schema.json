@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gmes.org/schemas/v1/adapter_output.schema.json",
+  "title": "GMES v1 Per-Case Adapter Output Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "track",
+    "status",
+    "version",
+    "ingest_ms",
+    "search_ms",
+    "ingest_llm_tokens",
+    "search_llm_tokens",
+    "ingest_embedding_calls",
+    "ingest_usd",
+    "search_usd",
+    "context_bytes",
+    "budget_truncated_bytes",
+    "tool_calls"
+  ],
+  "properties": {
+    "case_id": { "type": "string", "minLength": 1 },
+    "track": { "type": "string", "enum": ["1A", "1B", "2"] },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "timeout", "transport_error", "budget_violation", "tool_violation"]
+    },
+    "error": { "type": ["string", "null"] },
+    "version": { "type": "string", "minLength": 1 },
+    "ingest_ms": { "type": "number", "minimum": 0 },
+    "search_ms": { "type": "number", "minimum": 0 },
+    "ingest_llm_tokens": { "type": "integer", "minimum": 0 },
+    "search_llm_tokens": { "type": "integer", "minimum": 0 },
+    "ingest_embedding_calls": { "type": "integer", "minimum": 0 },
+    "ingest_usd": { "type": "number", "minimum": 0 },
+    "search_usd": { "type": "number", "minimum": 0 },
+    "ranked_turn_ids": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "type": "string", "pattern": "^s[0-9]{3,}t[0-9]{3,}$" }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "session": { "type": ["string", "null"] },
+          "date": { "type": ["string", "null"] },
+          "kind": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "context": { "type": "string" },
+    "context_bytes": { "type": "integer", "minimum": 0 },
+    "budget_truncated_bytes": { "type": "integer", "minimum": 0 },
+    "tool_calls": { "type": "integer", "minimum": 0 },
+    "tool_trace": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["turn", "tool", "arguments", "bytes", "tool_ms"],
+        "properties": {
+          "turn": { "type": "integer", "minimum": 1 },
+          "tool": { "type": "string", "minLength": 1 },
+          "arguments": { "type": "object" },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "tool_ms": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}
