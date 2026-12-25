@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gmes.org/schemas/v1/adapter_output.schema.json",
+  "$id": "https://gmes.dev/schemas/v1/adapter_output.schema.json",
   "title": "GMES v1 Per-Case Adapter Output Record",
   "type": "object",
   "additionalProperties": false,

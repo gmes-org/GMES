@@ -1,6 +1,6 @@
 # GMES Governance Charter (Draft)
 
-**Canonical Home:** `https://gmes.org`
+**Canonical Home:** `https://gmes.dev`
 
 GMES (General Memory Evaluation Standard) is designed to operate as a **vendor-neutral, multi-lab specification**. While Milestone 1 is incubated in a private drafting repository, no single company or memory vendor owns the standard once ratified.
 

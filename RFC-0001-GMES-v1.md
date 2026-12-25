@@ -3,7 +3,7 @@
 - **Revision:** 0.2 (Updated following Recall Relay Standard v1, commit `175ba95`)
 - **Status:** Draft Proposal for Multi-Lab Co-Design
 - **Proposed Founding Co-Maintainers:** AtMem, Cognitum (LAM Lab), TACTICO (open to additional independent labs)
-- **Reserved Neutral Home:** `https://gmes.org` (public site and consortium launch gated on co-maintainer alignment)
+- **Reserved Neutral Home:** `https://gmes.dev` (public site and consortium launch gated on co-maintainer alignment)
 - **Format:** Open Neutral Specification + Minimal Auditable Reference Runner (`<= 1,200` core LOC, CI-enforced)
 - **Builds Upon:** `recall-relay` protocol v1 & Standard v1 (SHA-256 asset locking, 16,000-byte cross-architecture evidence ceiling, lifecycle AI-cost Pareto reporting, and sealed blind grading)
 
@@ -100,4 +100,4 @@ Every GMES `receipt.json` records **three metered axes** plus a **hardware calib
 1. **Track 1B Budget Unit:** Enforce `16,000` UTF-8 bytes as the primary hard ceiling, or pair it with a pinned open tokenizer ceiling (`5,000` tokens)?
 2. **Phase 1 (`N = 200`) Grading Split:** Full 200-item multi-lab blind grading split across founding labs, or a calibrated cross-model consensus judge audited on a 100-item blind cross-lab human subset?
 3. **Phase 1 Primary Reader Profile:** One OpenRouter-accessible primary reader plus one optional local/CLI replication reader to verify reader invariance?
-4. **Neutral Hosting:** Host the ratified spec at `https://gmes.org` backed by a neutral GitHub organization once co-maintainers align on RFC-0001?
+4. **Neutral Hosting:** Host the ratified spec at `https://gmes.dev` backed by a neutral GitHub organization once co-maintainers align on RFC-0001?

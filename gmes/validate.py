@@ -54,8 +54,8 @@ def validate_schemas(repo_root: Path) -> list[str]:
             continue
         if obj.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
             errs.append(f"{p.name}: $schema must be Draft 2020-12")
-        if not str(obj.get("$id", "")).startswith("https://gmes.org/schemas/v1/"):
-            errs.append(f"{p.name}: $id must start with https://gmes.org/schemas/v1/")
+        if not str(obj.get("$id", "")).startswith("https://gmes.dev/schemas/v1/"):
+            errs.append(f"{p.name}: $id must start with https://gmes.dev/schemas/v1/")
         if not obj.get("required") or not isinstance(obj.get("properties"), dict):
             errs.append(f"{p.name}: missing required/properties definitions")
     for sf in sorted((repo_root / "suites").glob("*.json")):

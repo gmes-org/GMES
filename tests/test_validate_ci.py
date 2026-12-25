@@ -13,6 +13,12 @@ class TestValidateCI(unittest.TestCase):
         ok, errs, info = validate_repo(REPO)
         self.assertTrue(ok, f"Repo validation failed: {errs}")
         self.assertLessEqual(info["core_loc"], CORE_LOC_LIMIT)
+        wrong_domain = "gmes." + "org"
+        for p in sorted(REPO.rglob("*")):
+            if not p.is_file() or any(x in p.parts for x in (".git", "__pycache__", ".pytest_cache", "tmp")):
+                continue
+            if p.suffix.lower() in (".md", ".json", ".yml", ".yaml", ".cff", ".py", ".toml", ".svg"):
+                self.assertNotIn(wrong_domain, p.read_text(encoding="utf-8", errors="ignore"), f"Legacy domain in {p}")
 
     def test_ci_gates_fail_closed_on_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

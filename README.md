@@ -2,7 +2,7 @@
 
 **An open, architecture-agnostic black-box verification protocol and minimal auditable reference runner for AI memory systems.**
 
-- **Reserved Specification Home:** [https://gmes.org](https://gmes.org) *(pre-launch incubation draft; public website and neutral transfer pending multi-lab co-design alignment)*
+- **Reserved Specification Home:** [https://gmes.dev](https://gmes.dev) *(pre-launch incubation draft; public website and neutral transfer pending multi-lab co-design alignment)*
 - **Protocol Version:** `gmes-v1.0` (Draft RFC-0001 v0.2)
 - **License:** Apache-2.0
 - **Core Runner Budget:** `<= 1,200` total lines of pure Python 3.10+ standard library (enforced in CI, zero third-party runtime dependencies)
@@ -67,7 +67,7 @@ python -m gmes blind --reads tmp/read_a tmp/read_b --cohort tmp/smoke_cohort.jso
 | [`SPEC.md`](SPEC.md) | Normative GMES v1.0 protocol specification |
 | [`RFC-0001-GMES-v1.md`](RFC-0001-GMES-v1.md) | Multi-lab co-design RFC proposal (Revision 0.2) |
 | [`GOVERNANCE.md`](GOVERNANCE.md) | Neutral multi-lab governance charter and amendment rules |
-| [`schemas/`](schemas) | Draft 2020-12 JSON Schemas (`https://gmes.org/schemas/v1/...`) |
+| [`schemas/`](schemas) | Draft 2020-12 JSON Schemas (`https://gmes.dev/schemas/v1/...`) |
 | [`gmes/`](gmes) | Zero-dependency Python 3.10+ reference runner (`<= 1,200` total LOC) |
 | [`adapters/`](adapters) | Language-agnostic adapter contract + open Track 1A/1B/2 reference baselines |
 | [`suites/`](suites) | Modular benchmark suite manifests (Tier 0 dev, Phase 1 core, Phase 2 scale, Phase 3 extensions) |

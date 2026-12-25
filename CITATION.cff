@@ -4,7 +4,7 @@ message: "If you use GMES or its reference runner in your research or benchmarks
 type: software
 version: "1.0.0-draft"
 date-released: "2026-12-26"
-url: "https://gmes.org"
+url: "https://gmes.dev"
 license: "Apache-2.0"
 authors:
   - name: "GMES Contributors"
