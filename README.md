@@ -1,4 +1,12 @@
-# GMES: General Memory Evaluation Standard
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/gmes-lockup-white.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/svg/gmes-lockup-blue.svg">
+    <img alt="GMES: General Memory Evaluation Standard" src="assets/brand/svg/gmes-lockup-blue.svg" width="260">
+  </picture>
+</p>
+
+# General Memory Evaluation Standard (GMES)
 
 **An open, architecture-agnostic black-box verification protocol and minimal auditable reference runner for AI memory systems.**
 
@@ -67,6 +75,7 @@ python -m gmes blind --reads tmp/read_a tmp/read_b --cohort tmp/smoke_cohort.jso
 | [`SPEC.md`](SPEC.md) | Normative GMES v1.0 protocol specification |
 | [`RFC-0001-GMES-v1.md`](RFC-0001-GMES-v1.md) | Multi-lab co-design RFC proposal (Revision 0.2) |
 | [`GOVERNANCE.md`](GOVERNANCE.md) | Neutral multi-lab governance charter and amendment rules |
+| [`assets/brand/`](assets/brand) | Locked GMES brand kit (Industrial Blue `#1649C4` + monochrome SVG/PNG lockups, seals, avatars, and `sheet.png`) |
 | [`schemas/`](schemas) | Draft 2020-12 JSON Schemas (`https://gmes.dev/schemas/v1/...`) |
 | [`gmes/`](gmes) | Zero-dependency Python 3.10+ reference runner (`<= 1,200` total LOC) |
 | [`adapters/`](adapters) | Language-agnostic adapter contract + open Track 1A/1B/2 reference baselines |

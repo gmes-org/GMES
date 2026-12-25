@@ -7,7 +7,7 @@ from . import CORE_LOC_LIMIT, DISPOSITIONS, EXTRACTOR_TIERS, PROTOCOL_VERSION, T
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SKIP = frozenset({".git", "__pycache__", ".pytest_cache", "tmp", "runs", "data", ".venv", "venv"})
-_EXTS = frozenset({".md", ".json", ".yml", ".yaml", ".cff", ".py", ".toml"})
+_EXTS = frozenset({".md", ".json", ".yml", ".yaml", ".cff", ".py", ".toml", ".svg"})
 _EM_DASH = "\u2014"
 _STDLIB = frozenset(sys.stdlib_module_names) | {"gmes", "__future__"}
 
