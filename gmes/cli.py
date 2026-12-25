@@ -14,7 +14,7 @@ from .validate import validate_repo
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="gmes", description="GMES v1.0 reference runner (https://gmes.org)")
+    p = argparse.ArgumentParser(prog="gmes", description="GMES v1.0 reference runner (https://gmes.dev)")
     sub = p.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("export")
     e.add_argument("--source", type=Path, required=True); e.add_argument("--cohort", required=True)
