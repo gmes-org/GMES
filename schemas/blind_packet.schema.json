@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gmes.org/schemas/v1/blind_packet.schema.json",
+  "$id": "https://gmes.dev/schemas/v1/blind_packet.schema.json",
   "title": "GMES v1 Sealed Blind Review Packet",
   "type": "object",
   "additionalProperties": false,

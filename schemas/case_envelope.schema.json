@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gmes.org/schemas/v1/case_envelope.schema.json",
+  "$id": "https://gmes.dev/schemas/v1/case_envelope.schema.json",
   "title": "GMES v1 Blind Case Envelope",
   "type": "object",
   "additionalProperties": false,

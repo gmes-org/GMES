@@ -1,8 +1,8 @@
 # GMES v1.0 Specification (General Memory Evaluation Standard)
 
 - **Version:** `gmes-v1.0` (Incubation Draft)
-- **Canonical Specification URI:** `https://gmes.org/spec/v1`
-- **Schema Namespace:** `https://gmes.org/schemas/v1/`
+- **Canonical Specification URI:** `https://gmes.dev/spec/v1`
+- **Schema Namespace:** `https://gmes.dev/schemas/v1/`
 - **Reference Runner:** `gmes/` (Python 3.10+ stdlib, CI-capped at `<= 1,200` total physical lines)
 
 This document defines the normative rules required for a run, adapter, blind review, or published comparison to claim **GMES v1.0 compliance**.

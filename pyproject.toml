@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.urls]
-Homepage = "https://gmes.org"
+Homepage = "https://gmes.dev"
 
 [project.scripts]
 gmes = "gmes.cli:main"
