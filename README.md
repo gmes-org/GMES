@@ -49,13 +49,13 @@ python -m gmes validate --repo .
 # 2. Run the full offline unit, contract, and end-to-end test suite
 python -m unittest discover -s tests -v
 
-# 3. Export a synthetic smoke cohort and run Track 1A, 1B, and 2 reference baselines
+# 3. Export a synthetic smoke cohort and compare two Track 1B runs end-to-end
 python -m gmes export --source tests/fixtures/smoke_dataset.json --cohort smoke-v1 --n 6 --abs-quota 1 --out tmp/smoke_cohort.jsonl
-python -m gmes run --cohort tmp/smoke_cohort.jsonl --track 1A --adapter "python adapters/bm25_track1a.py" --out tmp/run_1a
-python -m gmes run --cohort tmp/smoke_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --out tmp/run_1b
-python -m gmes read --run tmp/run_1a --cohort tmp/smoke_cohort.jsonl --backend mock --out tmp/read_1a
-python -m gmes read --run tmp/run_1b --cohort tmp/smoke_cohort.jsonl --backend mock --out tmp/read_1b
-python -m gmes blind --reads tmp/read_1a tmp/read_1b --cohort tmp/smoke_cohort.jsonl --out tmp/blind
+python -m gmes run --cohort tmp/smoke_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-v1 --out tmp/run_a
+python -m gmes run --cohort tmp/smoke_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-v2 --out tmp/run_b
+python -m gmes read --run tmp/run_a --cohort tmp/smoke_cohort.jsonl --backend mock --out tmp/read_a
+python -m gmes read --run tmp/run_b --cohort tmp/smoke_cohort.jsonl --backend mock --out tmp/read_b
+python -m gmes blind --reads tmp/read_a tmp/read_b --cohort tmp/smoke_cohort.jsonl --gold tmp/smoke_cohort.gold.private.json --out tmp/blind
 ```
 
 ---

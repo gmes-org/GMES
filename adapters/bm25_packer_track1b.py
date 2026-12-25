@@ -72,6 +72,8 @@ def _pack_diverse(turns: list[dict], docs: list[list[str]], query: str, max_byte
 
 
 def main() -> int:
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     turns: list[dict] = []
     docs: list[list[str]] = []
     for raw in sys.stdin:

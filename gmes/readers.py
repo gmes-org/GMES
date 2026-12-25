@@ -1,4 +1,4 @@
-"""Cohort-locked pluggable reader transports (mock, openrouter, ollama, agy)."""
+"""Cohort-locked pluggable reader transports (mock, openrouter, ollama, agy, openai_compat)."""
 from __future__ import annotations
 import json, os, re, subprocess, tempfile
 from pathlib import Path
@@ -9,7 +9,8 @@ from . import DISPOSITIONS, ERROR_DISPOSITIONS, sha256_json
 from .budget import approx_tokens
 
 PROMPT_VERSION = "gmes-v1"
-_ABSTAIN_RE = re.compile(r"^\s*(?:unknown|insufficient\s+evidence|not\s+mentioned|cannot\s+determine)\b", re.I)
+BACKENDS = ("mock", "openrouter", "ollama", "agy", "openai_compat")
+_ABSTAIN_RE = re.compile(r"(?:^\s*(?:unknown|n/a)\b|\b(?:insufficient\s+evidence|not\s+mentioned|not\s+provided|no\s+information|cannot\s+determine|don't\s+know|do\s+not\s+know)\b)", re.I)
 _WORD_RE = re.compile(r"[a-z0-9]{3,}")
 _STOP = frozenset({"the", "and", "for", "with", "from", "that", "this", "what", "when", "where", "which", "who", "how", "did", "was", "are", "you", "your", "have", "has"})
 
@@ -42,20 +43,17 @@ def _mock_answer(envelope: dict[str, Any], context: str) -> dict[str, Any]:
     return {"answer": ans, "stop_reason": "stop", "prompt_tokens": approx_tokens(build_answer_prompt(envelope, context)), "output_tokens": approx_tokens(ans), "read_usd": 0.0}
 
 
-def _openrouter_answer(prompt: str, profile: dict[str, Any]) -> dict[str, Any]:
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if not key:
-        raise RuntimeError("OPENROUTER_API_KEY is required")
+def _chat_compat_answer(url: str, api_key: str | None, prompt: str, profile: dict[str, Any], *, check_model: bool) -> dict[str, Any]:
     payload: dict[str, Any] = {"model": profile["model"], "temperature": profile["temperature"], "max_tokens": profile["max_tokens"], "messages": [{"role": "user", "content": prompt}]}
     if profile.get("provider"):
         payload["provider"] = {"only": [profile["provider"]], "allow_fallbacks": False}
-    req = Request("https://openrouter.ai/api/v1/chat/completions", json.dumps(payload).encode("utf-8"), {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {api_key}"} if api_key else {})}
     try:
-        with urlopen(req, timeout=120) as resp:
+        with urlopen(Request(url, json.dumps(payload).encode("utf-8"), headers), timeout=120) as resp:
             data = json.load(resp)
     except HTTPError as exc:
-        raise RuntimeError(f"OpenRouter HTTP {exc.code}") from None
-    if data.get("model") and data["model"] != profile["model"]:
+        raise RuntimeError(f"Reader HTTP {exc.code}") from None
+    if check_model and data.get("model") and data["model"] != profile["model"]:
         raise RuntimeError(f"Model mismatch: {data['model']}")
     ch = (data.get("choices") or [{}])[0]
     ans = str((ch.get("message") or {}).get("content") or "").strip()
@@ -69,12 +67,18 @@ def _ollama_answer(prompt: str, profile: dict[str, Any]) -> dict[str, Any]:
     body = {"model": profile["model"], "prompt": prompt, "stream": False, "options": {"temperature": profile["temperature"], "seed": 42, "num_predict": profile["max_tokens"]}}
     with urlopen(Request("http://127.0.0.1:11434/api/generate", json.dumps(body).encode("utf-8"), {"Content-Type": "application/json"}), timeout=300) as resp:
         d = json.load(resp)
-    return {"answer": str(d.get("response") or "").strip(), "stop_reason": str(d.get("done_reason") or "stop"), "prompt_tokens": int(d.get("prompt_eval_count") or 0), "output_tokens": int(d.get("eval_count") or 0), "read_usd": 0.0}
+    ans = str(d.get("response") or "").strip()
+    if not ans:
+        raise RuntimeError("Empty completion from ollama")
+    return {"answer": ans, "stop_reason": str(d.get("done_reason") or "stop"), "prompt_tokens": int(d.get("prompt_eval_count") or 0), "output_tokens": int(d.get("eval_count") or 0), "read_usd": 0.0}
 
 
 def _agy_answer(prompt: str, profile: dict[str, Any]) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
-        proc = subprocess.run([os.environ.get("AGY_BIN", "agy"), "chat", "--sandbox", "--model", profile["model"], "--prompt", prompt], cwd=tmp, capture_output=True, text=True, timeout=180, check=False)
+        proc = subprocess.run(
+            [os.environ.get("AGY_BIN", "agy"), "chat", "--sandbox", "--model", profile["model"]],
+            input=prompt, cwd=tmp, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, check=False,
+        )
     if proc.returncode != 0 or not proc.stdout.strip():
         raise RuntimeError(f"agy failed ({proc.returncode}): {proc.stderr[-250:]}")
     ans = proc.stdout.strip()
@@ -82,6 +86,12 @@ def _agy_answer(prompt: str, profile: dict[str, Any]) -> dict[str, Any]:
 
 
 def read_run(run_dir: Path, cohort_path: Path, out_dir: Path, *, backend: str = "mock", model: str = "mock-grounded-v1", provider: str | None = None, max_tokens: int = 1024) -> dict[str, Any]:
+    if backend not in BACKENDS:
+        raise ValueError(f"Unsupported backend: {backend}")
+    if backend == "openrouter" and not os.environ.get("OPENROUTER_API_KEY"):
+        raise RuntimeError("OPENROUTER_API_KEY is required for openrouter backend")
+    if backend == "openai_compat" and not os.environ.get("OPENAI_COMPAT_BASE_URL"):
+        raise RuntimeError("OPENAI_COMPAT_BASE_URL is required for openai_compat backend")
     profile = make_reader_profile(backend, model, max_tokens=max_tokens, provider=provider)
     envs = [json.loads(l) for l in cohort_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     env_map = {e["case_id"]: e for e in envs}
@@ -97,11 +107,20 @@ def read_run(run_dir: Path, cohort_path: Path, out_dir: Path, *, backend: str = 
         else:
             prompt = build_answer_prompt(env, rec.get("context", ""))
             try:
-                fn = {"mock": lambda: _mock_answer(env, rec.get("context", "")), "openrouter": lambda: _openrouter_answer(prompt, profile), "ollama": lambda: _ollama_answer(prompt, profile), "agy": lambda: _agy_answer(prompt, profile)}.get(backend)
-                if fn is None:
-                    raise ValueError(f"Unknown backend: {backend}")
-                res = fn()
+                if backend == "mock":
+                    res = _mock_answer(env, rec.get("context", ""))
+                elif backend == "openrouter":
+                    res = _chat_compat_answer("https://openrouter.ai/api/v1/chat/completions", os.environ["OPENROUTER_API_KEY"], prompt, profile, check_model=True)
+                elif backend == "openai_compat":
+                    base = os.environ["OPENAI_COMPAT_BASE_URL"].rstrip("/")
+                    res = _chat_compat_answer(f"{base}/chat/completions", os.environ.get("OPENAI_COMPAT_API_KEY"), prompt, profile, check_model=False)
+                elif backend == "ollama":
+                    res = _ollama_answer(prompt, profile)
+                else:
+                    res = _agy_answer(prompt, profile)
                 row = {"case_id": cid, "context_bytes": rec["context_bytes"], "disposition": "truncated_max_tokens" if res["stop_reason"] == "length" else "pending_grade", **res}
+            except (TimeoutError, subprocess.TimeoutExpired):
+                row = {"case_id": cid, "answer": None, "stop_reason": "timeout", "prompt_tokens": 0, "output_tokens": 0, "context_bytes": rec["context_bytes"], "read_usd": 0.0, "disposition": "timeout"}
             except Exception:
                 row = {"case_id": cid, "answer": None, "stop_reason": "transport_error", "prompt_tokens": 0, "output_tokens": 0, "context_bytes": rec["context_bytes"], "read_usd": 0.0, "disposition": "transport_error"}
         disp[row["disposition"]] += 1

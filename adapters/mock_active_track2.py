@@ -16,6 +16,8 @@ def _tokens(text: str) -> set[str]:
 
 
 def main() -> int:
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     turns: list[dict] = []
     tok_sets: list[set[str]] = []
     for raw in sys.stdin:

@@ -21,12 +21,13 @@ def parse_iso_date(raw: str) -> str:
     try:
         dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
         return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    except ValueError:
+    except ValueError as exc:
+        if len(s) < 10:
+            raise ValueError(f"Unparseable short date string: {raw!r}") from exc
         return s
 
 
 def load_exclusions(paths: Iterable[Path]) -> set[str]:
-    """Return the union of all prior-exposure IDs declared across participating labs."""
     excluded: set[str] = set()
     for path in paths:
         raw = path.read_text(encoding="utf-8").strip()
@@ -37,9 +38,13 @@ def load_exclusions(paths: Iterable[Path]) -> set[str]:
             if isinstance(data, list):
                 excluded.update(str(x) for x in data if x)
             elif isinstance(data, dict):
-                for key in ("excluded_ids", "question_ids", "ids"):
-                    if isinstance(data.get(key), list):
-                        excluded.update(str(x) for x in data[key] if x)
+                keys = [k for k in ("excluded_ids", "question_ids", "ids") if isinstance(data.get(k), list)]
+                if not keys:
+                    raise ValueError(f"{path.name}: JSON object missing recognized exclusion list key")
+                for k in keys:
+                    excluded.update(str(x) for x in data[k] if x)
+            else:
+                raise ValueError(f"{path.name}: exclusion JSON must be a list or object")
         else:
             excluded.update(ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#"))
     return excluded
@@ -77,11 +82,11 @@ def select_cohort(rows: list[dict[str, Any]], *, n: int, abs_quota: int = 0, see
 
 
 def build_blind_envelope(row: dict[str, Any], cohort_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Strip dataset/answer markers and emit a schema-valid blind envelope + private gold record."""
+    if not 2 <= len(cohort_id) <= 64:
+        raise ValueError("cohort_id length must be between 2 and 64")
     qid = str(row["question_id"])
     case_id = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
-    is_abs = is_abstention_row(row)
-    ans_sids = set(row.get("answer_session_ids") or [])
+    is_abs, ans_sids = is_abstention_row(row), set(row.get("answer_session_ids") or [])
     turns, gold_sessions = [], []
     for i, (sid, date_raw, msgs) in enumerate(zip(row["haystack_session_ids"], row["haystack_dates"], row["haystack_sessions"], strict=True)):
         alias, iso_date = f"s{i:03d}", parse_iso_date(str(date_raw))
@@ -97,8 +102,9 @@ def build_blind_envelope(row: dict[str, Any], cohort_id: str) -> tuple[dict[str,
     if not turns:
         raise ValueError(f"Case {qid} has zero turns")
     q_raw = str(row.get("question_date") or "")
+    # Gold labels (including is_abstention) stay strictly in gold.private.json, never cohort.jsonl.
     envelope = {
-        "schema_version": "gmes.envelope.v1", "case_id": case_id, "cohort_id": cohort_id, "is_abstention": is_abs,
+        "schema_version": "gmes.envelope.v1", "case_id": case_id, "cohort_id": cohort_id,
         "question": str(row["question"]), "query_date": parse_iso_date(q_raw), "query_date_raw": q_raw, "turns": turns,
     }
     gold = {
@@ -109,15 +115,14 @@ def build_blind_envelope(row: dict[str, Any], cohort_id: str) -> tuple[dict[str,
 
 
 def export_cohort(source_path: Path, out_jsonl: Path, *, cohort_id: str, n: int, abs_quota: int = 0, seed: str = "gmes-v1-cohort", exclude_paths: Iterable[Path] = ()) -> dict[str, Any]:
-    raw = source_path.read_bytes()
-    excluded = load_exclusions(exclude_paths)
+    raw, excluded = source_path.read_bytes(), load_exclusions(exclude_paths)
     picked = select_cohort(json.loads(raw.decode("utf-8")), n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
     pairs = [build_blind_envelope(row, cohort_id) for row in picked]
     envelopes, golds = [p[0] for p in pairs], [p[1] for p in pairs]
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     out_jsonl.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in envelopes) + "\n", encoding="utf-8")
     out_jsonl.with_suffix(".gold.private.json").write_text(json.dumps(golds, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    n_abs = sum(1 for e in envelopes if e["is_abstention"])
+    n_abs = sum(1 for g in golds if g["is_abstention"])
     manifest = {
         "protocol_version": PROTOCOL_VERSION, "cohort_id": cohort_id, "seed": seed,
         "n_assigned": len(envelopes), "abs_quota": n_abs,

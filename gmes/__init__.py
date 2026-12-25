@@ -7,6 +7,7 @@ from typing import Any
 PROTOCOL_VERSION, CORE_LOC_LIMIT = "gmes-v1.0", 1200
 TRACKS = ("1A", "1B", "2")
 EXTRACTOR_TIERS = ("zero_llm", "standard_pinned_llm", "native_custom_llm")
+GRADER_KINDS = ("human", "cross_model_panel", "ai_assisted_human")
 DISPOSITIONS = (
     "scored_correct", "scored_incorrect", "abstained_correct", "abstained_false_positive",
     "abstained_missed", "timeout", "transport_error", "truncated_max_tokens",
@@ -24,7 +25,7 @@ def sha256_json(obj: Any) -> str:
 
 
 def runner_sha256() -> str:
-    h = hashlib.sha256()
-    for p in sorted(Path(__file__).resolve().parent.glob("*.py")):
-        h.update(p.name.encode("utf-8") + b"\0" + p.read_bytes())
+    h, pkg = hashlib.sha256(), Path(__file__).resolve().parent
+    for p in sorted(pkg.rglob("*.py")):
+        h.update(p.relative_to(pkg).as_posix().encode("utf-8") + b"\0" + p.read_bytes())
     return h.hexdigest()

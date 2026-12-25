@@ -8,7 +8,6 @@
     "schema_version",
     "case_id",
     "cohort_id",
-    "is_abstention",
     "question",
     "query_date",
     "turns"
@@ -17,7 +16,6 @@
     "schema_version": { "const": "gmes.envelope.v1" },
     "case_id": { "type": "string", "pattern": "^case_[0-9a-f]{8,24}$" },
     "cohort_id": { "type": "string", "minLength": 2, "maxLength": 64 },
-    "is_abstention": { "type": "boolean" },
     "question": { "type": "string", "minLength": 1 },
     "query_date": { "type": "string", "minLength": 10 },
     "query_date_raw": { "type": "string" },

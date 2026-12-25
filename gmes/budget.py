@@ -4,6 +4,7 @@ from typing import Any
 
 DEFAULT_MAX_BYTES, DEFAULT_TRACK1A_K = 16000, 10
 DEFAULT_MAX_TURNS, DEFAULT_MAX_TOOL_CALLS, DEFAULT_MAX_ACTIVE_BYTES = 6, 12, 24000
+_ITEM_KEYS = frozenset({"text", "session", "date", "kind"})
 
 
 class BudgetViolationError(ValueError):
@@ -26,11 +27,9 @@ def snap_utf8_word(raw: bytes, limit: int) -> bytes:
     if len(raw) <= limit:
         return raw
     end = limit
-    while end > 0 and (raw[end - 1] & 0xC0) == 0x80:
+    while end > 0 and (raw[end] & 0xC0) == 0x80:
         end -= 1
-    if end > 0 and raw[end - 1] >= 0xC0:
-        end -= 1
-    if end < len(raw) and raw[end - 1 : end].isalnum() and raw[end : end + 1].isalnum():
+    if 0 < end < len(raw) and raw[end - 1 : end].isalnum() and raw[end : end + 1].isalnum():
         probe = end
         while probe > 0 and raw[probe - 1 : probe].isalnum():
             probe -= 1
@@ -42,14 +41,22 @@ def snap_utf8_word(raw: bytes, limit: int) -> bytes:
 
 
 def format_item_bytes(item: dict[str, Any]) -> bytes:
-    if not isinstance(item, dict) or not isinstance(item.get("text"), str):
-        raise BudgetViolationError("Each evidence item must be an object with string 'text'")
+    if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not (set(item) <= _ITEM_KEYS):
+        raise BudgetViolationError("Evidence items must have only {text, session, date, kind} with str 'text'")
+    for opt in ("session", "date", "kind"):
+        if opt in item and item[opt] is not None and not isinstance(item[opt], str):
+            raise BudgetViolationError(f"Item field '{opt}' must be string or null")
     head = " | ".join(str(x) for x in (item.get("session"), item.get("date"), item.get("kind") or "memory") if x)
     return f"[{head}] {item['text']}\n".encode("utf-8")
 
 
-def pack_items(items: list[dict[str, Any]], *, max_bytes: int = DEFAULT_MAX_BYTES) -> tuple[str, int, int]:
-    """Pack ordered items strictly within `max_bytes` UTF-8 bytes inclusive of headers."""
+def raw_items_bytes(items: Any) -> int:
+    if not isinstance(items, list):
+        raise BudgetViolationError("'items' must be a list")
+    return sum(len(format_item_bytes(it)) for it in items)
+
+
+def pack_items(items: Any, *, max_bytes: int = DEFAULT_MAX_BYTES) -> tuple[str, int, int]:
     if not isinstance(items, list):
         raise BudgetViolationError("'items' must be a list")
     out, total_raw = bytearray(), 0

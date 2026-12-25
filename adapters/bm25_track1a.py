@@ -46,6 +46,8 @@ def _bm25_rank(docs: list[tuple[str, list[str]]], query: str, limit: int) -> lis
 
 
 def main() -> int:
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     docs: list[tuple[str, list[str]]] = []
     for raw in sys.stdin:
         if not raw.strip():

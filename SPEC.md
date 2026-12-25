@@ -30,7 +30,7 @@ The keywords **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, and **MAY** in th
 Every exported case in `cohort.jsonl` MUST validate against `schemas/case_envelope.schema.json`:
 
 - **Blind Aliases:** Original session identifiers (which may encode gold markers such as `answer_` prefixes) MUST be replaced with sequential positional aliases (`s000`, `s001`, ...). Turn identifiers MUST take the form `s000t000`.
-- **Stripped Metadata:** Dataset names, original benchmark question IDs, category labels, and gold answers MUST NOT appear in any payload delivered to an adapter.
+- **Stripped Metadata:** Dataset names, original benchmark question IDs, category labels, gold abstention labels (`is_abstention`), and gold answers MUST NOT appear in `cohort.jsonl` or any payload delivered to an adapter; gold labels stay strictly inside `*.gold.private.json`.
 - **Canonical Timestamps:** Every turn carries both normalized UTC ISO-8601 `date` (`YYYY-MM-DDTHH:MM:SSZ`) and original `date_raw`. The Stage 2 query message carries `query_date` and `query_date_raw`.
 - **Zero Dataset-Name Routing:** Adapters MUST execute one uniform version and configuration across all cases in a cohort. Per-question query rewrites, manual date-filter substitutions, or dataset-specific code branches invalidate compliance.
 - **Prior-Exposure Union Exclusion:** Before freezing a confirmatory cohort (`N >= 200`), every participating lab MUST submit its list of previously inspected dataset IDs (including all public pilot IDs such as `recall-relay-50-v1`). The union of all declared IDs MUST be excluded prior to deterministic SHA-256 sorting and stratified sampling.
@@ -55,12 +55,12 @@ Results from different tracks MUST NEVER be merged into a single comparison tabl
 - **Tool Calls:** `0` reader tool calls.
 
 ### 4.3 Track 2: Bounded Active Memory
-- **Interaction:** After Stage 1 ingestion completes, the cohort-locked reader interacts with the adapter's read-only memory tools over Stage 2 JSONL tool calls (`list_tools` -> repeated `tool_call`).
-- **Hard Ceilings (defaults; suite-configurable):**
+- **Interaction:** After Stage 1 ingestion completes, Stage 2 executes bounded read-only tool calls over JSONL (`list_tools` -> repeated `tool_call`). In Milestone 1, the zero-dependency reference runner executes a deterministic read-only tool driver (validating declared tool catalogs, call caps, and strict cumulative raw byte ceilings) before passing the bounded active evidence packet to the cohort-locked reader; Milestone 2 adds interactive reader-driven multi-turn tool dispatch over the exact same JSONL adapter contract.
+- **Hard Ceilings (defaults; suite-configurable via CLI):**
   - `max_turns <= 6`
   - `max_tool_calls <= 12`
-  - `max_cumulative_memory_bytes <= 24,000` UTF-8 bytes across all tool responses combined.
-- **Enforcement:** Exceeding any ceiling or invoking an undeclared tool MUST terminate the case and record `tool_violation` or `budget_violation` in the intent-to-treat disposition ledger.
+  - `max_cumulative_memory_bytes <= 24,000` UTF-8 bytes across all raw formatted tool responses combined.
+- **Enforcement:** Exceeding any ceiling (measured on raw formatted item bytes before truncation) or invoking an undeclared tool MUST terminate the case and record `tool_violation` or `budget_violation` in the intent-to-treat disposition ledger.
 
 ---
 
@@ -142,11 +142,11 @@ Every error bucket remains in `N_assigned`. Reports MUST also publish `N_paired`
 
 1. Per-system ITT accuracy and 95% Wilson score confidence interval.
 2. For every ordered pair `(A, B)`:
-   - `N_paired` and the 2x2 contingency table (`both`, `a_only`, `b_only`, `neither`).
-   - Exact two-sided binomial McNemar `p`-value computed directly via exact binomial tail probabilities (zero asymptotic chi-square approximation error on small discordant counts).
-   - 95% paired difference confidence interval (Newcombe-Wilson paired score interval).
+   - Full ITT paired 2x2 contingency table (`both`, `a_only`, `b_only`, `neither`) across all `N_assigned` cases (error dispositions scored false so broken systems cannot earn Tier 1 equivalence), plus dual-valid `N_paired` count.
+   - Exact two-sided binomial McNemar `p`-value computed directly via exact arbitrary-precision binomial tail probabilities (zero SciPy dependency, zero float overflow).
+   - 95% paired difference confidence interval (Newcombe-Wilson Method 10 paired score interval) published in both `report.json` and `report.md`.
    - Holm-Bonferroni family-wise adjusted `p`-value across all pairwise tests on multi-system boards.
-3. **Equivalence Tiers:** Systems whose pairwise Holm-adjusted McNemar `p >= 0.05` MUST share an equivalence tier band rather than displaying unsupported ordinal ranks.
+3. **Confirmatory Gate & Equivalence Tiers:** `confirmatory: true` requires ALL of: `N_assigned >= 200`, `abs_count > 0`, `>= 2` distinct independent `grader_lab`s with verified SHA-256 pre-commitments for every grader, and `--unseen-verified`. A system starts a new equivalence tier whenever its Holm-adjusted McNemar `p < 0.05` against any system in the current tier.
 
 ---
 
