@@ -245,7 +245,7 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
             unit_re = re.compile(rf"(?:(?<=\d)|(?<![A-Za-z0-9_])){re.escape(unit)}{right_b}", re.I)
             if not unit_re.search(candidate):
                 return False
-            num_pat = re.compile(rf"{_NUM_BASE}(?=(?:\s*{re.escape(unit)})?{right_b})", re.I)
+            num_pat = re.compile(rf"{_NUM_BASE}(?=(?:\s*{re.escape(unit)})?(?![A-Za-z0-9_]))", re.I)
         else:
             num_pat = re.compile(rf"{_NUM_BASE}(?![A-Za-z0-9_])")
         nums = [float(m.group(0).replace(",", "")) for m in num_pat.finditer(candidate)]

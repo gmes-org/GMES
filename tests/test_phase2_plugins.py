@@ -481,10 +481,13 @@ class TestPhase2Plugins(unittest.TestCase):
         self.assertTrue(grade_answer(r"\boxed{\#42}", json.dumps({"mode": "regex", "pattern": r"^#42$"}), False))
         self.assertTrue(grade_answer(r"\boxed{42.5\ \mathrm{ms}}", json.dumps({"mode": "regex", "pattern": r"^42\.5 ms$"}), False))
 
-        # P1-3: Prefix/symbol units ($, %) work in numeric mode while alphanumeric boundaries stay strict
+        # P1-3 & P1-A: Prefix/symbol units ($, %) work in numeric mode without backtracking mid-number before k/M suffixes
         self.assertTrue(grade_answer(r"\boxed{\$42.50}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "$"}), False))
         self.assertTrue(grade_answer(r"\boxed{98.5\%}", json.dumps({"mode": "numeric", "expected": 98.5, "unit": "%"}), False))
         self.assertFalse(grade_answer(r"\boxed{42.50}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "$"}), False))
+        self.assertFalse(grade_answer("$425k", json.dumps({"mode": "numeric", "expected": 42, "unit": "$"}), False))
+        self.assertFalse(grade_answer("$425M", json.dumps({"mode": "numeric", "expected": 42, "unit": "$"}), False))
+        self.assertFalse(grade_answer("$42.50k", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "$"}), False))
         self.assertFalse(grade_answer(r"\boxed{params 42.5}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "ms"}), False))
 
         # P2-1: Truncated unclosed trailing \boxed{ does not silently inherit an earlier discarded box
