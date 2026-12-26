@@ -187,6 +187,65 @@ class TestCohortAndExposure(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "manifest_sha256"):
                 run_cohort(m_small, f"{sys.executable} {REPO / 'adapters' / 'bm25_track1a.py'}", root / "run_tamp", track="1A")
 
+            # 6. PR #8 QA regressions: P0-1, P1-1..P1-4, P2-1, P2-2
+            # P0-1: deleting manifest_sha256 or cohort_sha256 from manifest.json must fail closed
+            tampered.pop("manifest_sha256", None)
+            mpath.write_text(json.dumps(tampered, indent=2) + "\n", encoding="utf-8", newline="\n")
+            with self.assertRaisesRegex(ValueError, "manifest_sha256"):
+                run_cohort(m_small, f"{sys.executable} {REPO / 'adapters' / 'bm25_track1a.py'}", root / "run_del_msha", track="1A")
+            tampered.pop("cohort_sha256", None)
+            mpath.write_text(json.dumps(tampered, indent=2) + "\n", encoding="utf-8", newline="\n")
+            with self.assertRaisesRegex(ValueError, "cohort.jsonl SHA-256"):
+                run_cohort(m_small, f"{sys.executable} {REPO / 'adapters' / 'bm25_track1a.py'}", root / "run_del_csha", track="1A")
+
+            # P1-1: whitespace-padded or whitespace-only filenames cannot spoof distinct labs
+            f_a1 = root / "lab_ws.txt"
+            f_a2 = root / "lab_ws .txt"
+            f_blank = root / "   .txt"
+            f_a1.write_text("lmes_q_0001\n", encoding="utf-8")
+            f_a2.write_text("lmes_q_0002\n", encoding="utf-8")
+            f_blank.write_text("lmes_q_0003\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "distinct labs"):
+                export_cohort(src, root / "bad_ws.jsonl", suite_path=suite_file, exclude_paths=[f_a1, f_a2])
+            with self.assertRaisesRegex(ValueError, "non-empty lab"):
+                load_exclusion_sources([f_blank])
+
+            # P1-2: 0-byte / whitespace-only .json exclusion files fail JSON parsing
+            e_json = root / "empty.json"
+            e_json.write_text("   \n", encoding="utf-8")
+            with self.assertRaises(json.JSONDecodeError):
+                load_exclusion_sources([e_json])
+
+            # P1-3: overriding pinned seed on confirmatory suite rejected; non-confirmatory suite stamps confirmatory_eligible=False
+            with self.assertRaisesRegex(ValueError, "pinned seed"):
+                export_cohort(src, root / "bad_seed.jsonl", suite_path=suite_file, seed="cherry-picked", exclude_paths=[ex_t, ex_a])
+            nonconf_suite = root / "nonconf.json"
+            nonconf_suite.write_text(json.dumps({**phase1, "confirmatory": False, "source_sha256": src_sha}), encoding="utf-8")
+            m_nc = export_cohort(src, root / "nc.jsonl", suite_path=nonconf_suite, exclude_paths=[ex_t, ex_a])
+            self.assertFalse(m_nc["confirmatory_eligible"])
+
+            # P1-4: malformed sibling list key inside JSON exclusion object fails closed
+            bad_sib = root / "bad_sib.json"
+            bad_sib.write_text(json.dumps({"lab": "LabX", "excluded_ids": [], "question_ids": "lmes_q_0005"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "valid exclusion list"):
+                load_exclusion_sources([bad_sib])
+
+            # P2-1: identical bytes under two filenames yield identical manifest_sha256 regardless of CLI order
+            c_a, c_b = root / "copy_a.json", root / "copy_b.json"
+            payload_dup = json.dumps({"lab": "LabDup", "excluded_ids": ["q_user_01"]})
+            c_a.write_text(payload_dup, encoding="utf-8")
+            c_b.write_text(payload_dup, encoding="utf-8")
+            m_ab = export_cohort(FIXTURE, root / "dup_ab.jsonl", cohort_id="dup-v1", n=4, exclude_paths=[c_a, c_b])
+            m_ba = export_cohort(FIXTURE, root / "dup_ba.jsonl", cohort_id="dup-v1", n=4, exclude_paths=[c_b, c_a])
+            self.assertEqual(m_ab["manifest_sha256"], m_ba["manifest_sha256"])
+
+            # P2-2: UTF-8 BOM on .txt exclusion file stripped cleanly
+            bom_txt = root / "bom.txt"
+            bom_txt.write_bytes(b"\xef\xbb\xbfq_user_01\nq_temp_02\n")
+            bom_ids, _ = load_exclusion_sources([bom_txt])
+            self.assertIn("q_user_01", bom_ids)
+            self.assertNotIn("\ufeffq_user_01", bom_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

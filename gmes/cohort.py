@@ -40,35 +40,40 @@ def _clean_ids(items: list[Any], label: str) -> list[str]:
 
 def load_exclusion_sources(paths: Iterable[Path]) -> tuple[set[str], list[dict[str, Any]]]:
     """Load and merge multi-lab prior-exposure lists into an order-invariant union + audit trail."""
-    union_ids, sources, seen_keys = set(), [], set()
+    union_ids, raw_sources = set(), []
     for path in paths:
         raw_bytes = path.read_bytes()
-        file_sha, raw = sha256_bytes(raw_bytes), raw_bytes.decode("utf-8").strip()
-        lab, ids = path.stem, set()
-        if raw:
-            if path.suffix.lower() == ".json":
-                data = json.loads(raw)
-                if isinstance(data, list):
-                    ids.update(_clean_ids(data, path.name))
-                elif isinstance(data, dict):
-                    if "lab" in data:
-                        if not isinstance(data["lab"], str) or not data["lab"].strip():
-                            raise ValueError(f"{path.name}: 'lab' must be a non-empty string")
-                        lab = data["lab"].strip()
-                    keys = [k for k in ("excluded_ids", "question_ids", "ids") if isinstance(data.get(k), list)]
-                    if not keys:
-                        raise ValueError(f"{path.name}: JSON object missing recognized exclusion list key")
-                    for key in keys:
-                        ids.update(_clean_ids(data[key], path.name))
-                else:
-                    raise ValueError(f"{path.name}: exclusion JSON must be a list or object")
+        file_sha, raw = sha256_bytes(raw_bytes), raw_bytes.decode("utf-8-sig").strip()
+        lab, ids = path.stem.strip(), set()
+        if path.suffix.lower() == ".json":
+            data = json.loads(raw)
+            if isinstance(data, list):
+                ids.update(_clean_ids(data, path.name))
+            elif isinstance(data, dict):
+                if "lab" in data:
+                    if not isinstance(data["lab"], str) or not data["lab"].strip():
+                        raise ValueError(f"{path.name}: 'lab' must be a non-empty string")
+                    lab = data["lab"].strip()
+                present = [k for k in ("excluded_ids", "question_ids", "ids") if k in data]
+                if not present or any(not isinstance(data[k], list) for k in present):
+                    raise ValueError(f"{path.name}: JSON object missing valid exclusion list key")
+                for key in present:
+                    ids.update(_clean_ids(data[key], path.name))
             else:
-                ids.update(t for ln in raw.splitlines() if (t := ln.strip()) and not t.startswith("#"))
+                raise ValueError(f"{path.name}: exclusion JSON must be a list or object")
+        elif raw:
+            ids.update(t for ln in raw.splitlines() if (t := ln.strip()) and not t.startswith("#"))
+        if not lab:
+            raise ValueError(f"{path.name}: exclusion source requires a non-empty lab identifier")
         union_ids.update(ids)
-        if (file_sha, lab) not in seen_keys:
-            seen_keys.add((file_sha, lab))
-            sources.append({"lab": lab, "file": path.name, "count": len(ids), "file_sha256": file_sha, "ids_sha256": sha256_json(sorted(ids))})
-    sources.sort(key=lambda s: (s["file_sha256"], s["ids_sha256"], s["lab"], s["file"]))
+        raw_sources.append({"lab": lab, "file": path.name, "count": len(ids), "file_sha256": file_sha, "ids_sha256": sha256_json(sorted(ids))})
+    raw_sources.sort(key=lambda s: (s["file_sha256"], s["ids_sha256"], s["lab"].casefold(), s["file"]))
+    sources, seen_keys = [], set()
+    for src in raw_sources:
+        key = (src["file_sha256"], src["lab"].casefold())
+        if key not in seen_keys:
+            seen_keys.add(key)
+            sources.append(src)
     return union_ids, sources
 
 
@@ -181,8 +186,11 @@ def export_cohort(
             need_labs = int(suite.get("min_exclusion_labs", 2))
             if len(distinct_excl_labs) < need_labs:
                 raise ValueError(f"Suite requires prior-exposure exclusion lists from >= {need_labs} distinct labs")
-        if suite.get("confirmatory") and (n < int(suite.get("n_target", 200)) or abs_quota < int(suite.get("abs_quota", 1))):
-            raise ValueError("Confirmatory suite requires n >= n_target and abs_quota >= suite abs_quota")
+        if suite.get("confirmatory"):
+            if n < int(suite.get("n_target", 200)) or abs_quota < int(suite.get("abs_quota", 1)):
+                raise ValueError("Confirmatory suite requires n >= n_target and abs_quota >= suite abs_quota")
+            if suite.get("seed") and seed != suite["seed"]:
+                raise ValueError("Confirmatory suite forbids overriding pinned seed")
 
     rows = json.loads(source_path.read_text(encoding="utf-8"))
     picked = select_cohort(rows, n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
@@ -197,7 +205,7 @@ def export_cohort(
     manifest: dict[str, Any] = {
         "protocol_version": PROTOCOL_VERSION, "cohort_id": cohort_id, "seed": seed,
         "n_assigned": len(envelopes), "abs_quota": n_abs,
-        "confirmatory_eligible": len(envelopes) >= 200 and n_abs > 0,
+        "confirmatory_eligible": len(envelopes) >= 200 and n_abs > 0 and (suite is None or bool(suite.get("confirmatory", True))),
         "dataset_sha256": dataset_sha, "exclusions_count": len(excluded),
         "exclusions_sha256": sha256_json(sorted(excluded)), "exclusion_sources": sources,
         "category_counts": cat_counts, "cohort_sha256": sha256_bytes(out_jsonl.read_bytes()),

@@ -39,8 +39,8 @@
         "pending_grade": 0
       },
       "total_usd": 0.0,
-      "median_e2e_ms": 0.184,
-      "calibration_anchor_ms": 0.695
+      "median_e2e_ms": 0.2,
+      "calibration_anchor_ms": 1.096
     },
     {
       "name": "bm25-top1-1b",
@@ -66,8 +66,8 @@
         "pending_grade": 0
       },
       "total_usd": 0.0,
-      "median_e2e_ms": 0.151,
-      "calibration_anchor_ms": 0.958
+      "median_e2e_ms": 0.155,
+      "calibration_anchor_ms": 1.809
     }
   ],
   "pairwise": [
