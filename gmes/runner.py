@@ -321,7 +321,7 @@ def run_cohort(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "outputs.jsonl").write_text(
-        "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8"
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8", newline="\n"
     )
     disp = {k: 0 for k in DISPOSITIONS}
     for r in records:
@@ -370,5 +370,5 @@ def run_cohort(
         },
         "dispositions": disp,
     }
-    (out_dir / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8", newline="\n")
     return receipt

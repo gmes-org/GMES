@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import re
 import tempfile
 from typing import Any
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 PINNED_DATASETS: dict[str, dict[str, str]] = {
     "longmemeval-s": {
@@ -52,9 +56,16 @@ def prepare_dataset(
 
     spec = PINNED_DATASETS[dataset]
     want_sha = (expected_sha256 or spec["sha256"]).lower()
+    if not _HEX64_RE.match(want_sha):
+        raise ValueError(f"Invalid expected SHA-256 digest: {want_sha!r}")
     url = url_override or spec["url"]
+    parsed_url = urlparse(url)
+    if parsed_url.scheme not in ("https", "http") or not parsed_url.netloc:
+        raise ValueError(f"Unsupported dataset URL (requires http/https with host): {url!r}")
     dest_dir.mkdir(parents=True, exist_ok=True)
     target = dest_dir / spec["filename"]
+    if target.exists() and not target.is_file():
+        raise ValueError(f"Destination path exists and is not a regular file: {target}")
 
     if target.is_file():
         actual_sha, size = _stream_sha256(target)

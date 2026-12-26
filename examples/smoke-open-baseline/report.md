@@ -4,8 +4,8 @@
 
 | Tier | System | ITT Accuracy | 95% Wilson CI | Total USD | Median E2E ms | Anchor ms |
 | :---: | :--- | ---: | :---: | ---: | ---: | ---: |
-| T1 | bm25-diverse-1b | 87.5% (7/8) | [52.9%, 97.8%] | $0.0000 | 0.1 | 1.7 |
-| T1 | bm25-top1-1b | 87.5% (7/8) | [52.9%, 97.8%] | $0.0000 | 0.1 | 0.8 |
+| T1 | bm25-diverse-1b | 87.5% (7/8) | [52.9%, 97.8%] | $0.0000 | 0.1 | 1.3 |
+| T1 | bm25-top1-1b | 87.5% (7/8) | [52.9%, 97.8%] | $0.0000 | 0.2 | 0.9 |
 
 ## Pairwise ITT Exact McNemar Tests
 

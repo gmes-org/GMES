@@ -148,7 +148,7 @@ def build_report(graded_path: Path, out_dir: Path, *, unseen_verified: bool = Fa
         "systems": sys_rows, "pairwise": pairwise,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     banner = (
         "CONFIRMATORY"
@@ -179,5 +179,5 @@ def build_report(graded_path: Path, out_dir: Path, *, unseen_verified: bool = Fa
             f"| {p['neither']} | {p['diff_pp']:+.2f} | {pci} | {p['mcnemar_exact_p']:.4f} | {p['holm_adjusted_p']:.4f} "
             f"| {'Yes' if p['significant_005'] else 'No'} |"
         )
-    (out_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return report

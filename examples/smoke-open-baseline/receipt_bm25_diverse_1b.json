@@ -5,8 +5,8 @@
   "cohort_id": "smoke-open-v1",
   "n_assigned": 8,
   "dataset_sha256": "30d4c8de7114252648cf301df94f72ed787ef5442c2437f95754d8c65865dda6",
-  "manifest_sha256": "0f42ff59105e50bd3123a3322a55b350000a4f3a4852546c6aa6b73d270b68d2",
-  "runner_sha256": "83554fddc42f79bd783f2596b00851b9c01f4306c0dee8c582f3dba3440faa05",
+  "manifest_sha256": "06d1db8cc6eb5b959fb7412fb00ff64f78b939b6daf8e3814b7372118eb402ef",
+  "runner_sha256": "8acc050a3a663a98ea4139bbbad7ae9044b28e023ca5a9dd969305ceabd3fd16",
   "adapter_sha256": "3d85ff4427901500ef6c5b524cd0b6d25af9742796fbd8701e607c10d9acffcd",
   "reader_profile_sha256": "23699f61b8d1bdb5af3165777e1dfb0692e792887f8b5523adc1e3c0a5b00119",
   "system": {
@@ -24,7 +24,7 @@
     "machine": "AMD64",
     "python": "3.11.9",
     "jobs": 1,
-    "calibration_anchor_ms": 1.663
+    "calibration_anchor_ms": 1.278
   },
   "cost": {
     "ingest_usd": 0.0,
@@ -37,9 +37,9 @@
     "reader_output_tokens": 121
   },
   "latency": {
-    "median_ingest_ms": 0.029,
-    "median_search_ms": 0.103,
-    "median_e2e_ms": 0.132
+    "median_ingest_ms": 0.032,
+    "median_search_ms": 0.115,
+    "median_e2e_ms": 0.147
   },
   "budget": {
     "max_bytes": 16000,

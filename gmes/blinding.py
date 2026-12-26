@@ -70,13 +70,13 @@ def create_blind_packet(
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     p_path = out_dir / "blind_packet.json"
-    p_path.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    p_path.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     p_sha = sha256_bytes(p_path.read_bytes())
     key_obj = {
         "packet_sha256": p_sha, "cohort_id": cohort_id, "track": track, "systems": names,
         "read_dirs": [sys_dirs[n] for n in names], "system_read_dirs": sys_dirs, "items": key_items,
     }
-    (out_dir / "key.private.json").write_text(json.dumps(key_obj, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "key.private.json").write_text(json.dumps(key_obj, indent=2) + "\n", encoding="utf-8", newline="\n")
     return {"packet_sha256": p_sha, "items": len(items), "labels": labels}
 
 
@@ -103,7 +103,7 @@ def commit_verdict(verdict_path: Path, out_path: Path) -> dict[str, Any]:
         "committed_utc": datetime.now(timezone.utc).isoformat(),
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(commit, indent=2) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(commit, indent=2) + "\n", encoding="utf-8", newline="\n")
     return commit
 
 
@@ -240,5 +240,5 @@ def reconcile_and_unblind(
         "distinct_labs": distinct_labs, "all_committed": bool(commits and verified_commits == len(loaded)),
         "inter_rater": inter_rater, "systems": per_system,
     }
-    (out_path or (blind_dir / "graded.json")).write_text(json.dumps(graded, indent=2) + "\n", encoding="utf-8")
+    (out_path or (blind_dir / "graded.json")).write_text(json.dumps(graded, indent=2) + "\n", encoding="utf-8", newline="\n")
     return graded

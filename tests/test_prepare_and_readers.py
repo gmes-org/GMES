@@ -67,12 +67,31 @@ class TestPrepareAndReaders(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare_dataset("unknown-suite", dest2)
 
+            # P1-1: file:// URL scheme and malformed sha256 rejected BEFORE urlopen
+            with patch("gmes.prepare.urlopen") as mock_never:
+                with self.assertRaisesRegex(ValueError, "http/https"):
+                    prepare_dataset("longmemeval-s", dest2, url_override="file:///etc/passwd", expected_sha256=want_sha)
+                with self.assertRaisesRegex(ValueError, "http/https"):
+                    prepare_dataset("longmemeval-s", dest2, url_override="https:///etc/passwd", expected_sha256=want_sha)
+                with self.assertRaisesRegex(ValueError, "Invalid expected SHA-256"):
+                    prepare_dataset("longmemeval-s", dest2, url_override="https://example.invalid/x.json", expected_sha256="not-a-sha")
+                self.assertEqual(mock_never.call_count, 0)
+
     def test_openrouter_reasoning_effort_payload_and_profile_hash(self) -> None:
         p_none = make_reader_profile("openrouter", "google/gemini-helium", provider="google-ai-studio")
         p_low = make_reader_profile("openrouter", "google/gemini-helium", provider="google-ai-studio", reasoning_effort="low")
         self.assertNotEqual(sha256_json(p_none), sha256_json(p_low))
         with self.assertRaises(ValueError):
             make_reader_profile("openrouter", "google/gemini-helium", reasoning_effort="extreme")
+        # P1-3: reasoning_effort rejected on backends that do not apply it
+        for bad_backend in ("mock", "ollama", "agy"):
+            with self.assertRaisesRegex(ValueError, "only supported for openrouter/openai_compat"):
+                make_reader_profile(bad_backend, "m", reasoning_effort="low")
+        # P2-2: non-http/https OPENAI_COMPAT_BASE_URL rejected
+        with tempfile.TemporaryDirectory() as tmp_compat:
+            with patch.dict(os.environ, {"OPENAI_COMPAT_BASE_URL": "file:///etc/passwd"}):
+                with self.assertRaisesRegex(ValueError, "http/https"):
+                    read_run(Path(tmp_compat), Path(tmp_compat), Path(tmp_compat), backend="openai_compat", model="m")
 
         captured_bodies: list[dict] = []
 
@@ -160,10 +179,33 @@ class TestPrepareAndReaders(unittest.TestCase):
             self.assertEqual(rcpt_wm["dispositions"]["transport_error"], 2)
 
             # 4. Timeout without result event maps cleanly to disposition="timeout".
-            to_exc = TimeoutExpired(cmd=["agy"], timeout=180, output=b'{"event":"init","init":{"model":"gemini-helium-low"}}\n')
+            to_exc = TimeoutExpired(cmd=["agy"], timeout=180, output=b'{"event":"init","init":{"model":"gemini-helium-low"}}\n{"event":"step_update","trunc')
             with patch.dict(os.environ, {"AGY_BIN": str(fake_agy)}), patch("gmes.readers.subprocess.run", side_effect=to_exc):
                 rcpt_to = read_run(root / "run", cohort, root / "rd_to", backend="agy", model="gemini-helium-low")
             self.assertEqual(rcpt_to["dispositions"]["timeout"], 2)
+
+            # 5. P1-2: Timeout AFTER complete result + truncated trailing line recovers cleanly.
+            to_rec = TimeoutExpired(cmd=["agy"], timeout=180, output=(_agy_events() + '{"event":"partial').encode("utf-8"))
+            with patch.dict(os.environ, {"AGY_BIN": str(fake_agy)}), patch("gmes.readers.subprocess.run", side_effect=to_rec):
+                rcpt_rec = read_run(root / "run", cohort, root / "rd_rec", backend="agy", model="gemini-helium-low")
+            self.assertEqual(rcpt_rec["dispositions"]["pending_grade"], 2)
+
+            # 6. P1-2: Non-string result.response rejected as transport_error (never coerced via str()).
+            bad_resp_events = "\n".join(
+                json.dumps(e)
+                for e in [
+                    {"event": "init", "init": {"model": "gemini-helium-low"}},
+                    {"event": "step_update", "step_update": {"step_type": "agent_response", "state": "DONE"}},
+                    {"event": "result", "result": {"status": "SUCCESS", "num_turns": 1, "response": {"unexpected": 1}}},
+                ]
+            ) + "\n"
+            with patch.dict(os.environ, {"AGY_BIN": str(fake_agy)}), patch("gmes.readers.subprocess.run", return_value=CompletedProcess([], 0, bad_resp_events, "")):
+                rcpt_br = read_run(root / "run", cohort, root / "rd_br", backend="agy", model="gemini-helium-low")
+            self.assertEqual(rcpt_br["dispositions"]["transport_error"], 2)
+
+            # 7. P2-1: Cross-OS LF determinism (zero CRLF bytes written by cohort/read outputs).
+            self.assertNotIn(b"\r\n", cohort.read_bytes())
+            self.assertNotIn(b"\r\n", (root / "rd_ok" / "receipt.json").read_bytes())
 
 
 if __name__ == "__main__":

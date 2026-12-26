@@ -207,10 +207,12 @@ def export_cohort(
     out_jsonl.write_text(
         "\n".join(json.dumps(e, ensure_ascii=False) for e in envelopes) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     out_jsonl.with_suffix(".gold.private.json").write_text(
         json.dumps(golds, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     n_abs = sum(1 for g in golds if g["is_abstention"])
     manifest: dict[str, Any] = {
@@ -230,5 +232,6 @@ def export_cohort(
     out_jsonl.with_suffix(".manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     return manifest

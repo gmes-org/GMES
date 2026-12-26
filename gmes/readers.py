@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from . import DISPOSITIONS, ERROR_DISPOSITIONS, sha256_json
@@ -55,8 +56,11 @@ def make_reader_profile(
     provider: str | None = None,
     reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
-    if reasoning_effort is not None and reasoning_effort not in REASONING_EFFORTS:
-        raise ValueError(f"Unsupported reasoning_effort: {reasoning_effort}")
+    if reasoning_effort is not None:
+        if reasoning_effort not in REASONING_EFFORTS:
+            raise ValueError(f"Unsupported reasoning_effort: {reasoning_effort}")
+        if backend not in ("openrouter", "openai_compat"):
+            raise ValueError(f"reasoning_effort is only supported for openrouter/openai_compat, not '{backend}'")
     profile: dict[str, Any] = {
         "backend": backend, "model": model, "provider": provider, "temperature": temperature,
         "max_tokens": max_tokens, "reasoning_effort": reasoning_effort, "prompt_version": PROMPT_VERSION,
@@ -174,6 +178,7 @@ def _agy_answer(prompt: str, profile: dict[str, Any], agy_path: str) -> dict[str
         k: v for k, v in os.environ.items()
         if k not in ("OPENROUTER_API_KEY", "OPEN_ROUTER", "OPENAI_COMPAT_API_KEY")
     }
+    timed_out = False
     with tempfile.TemporaryDirectory(prefix="gmes-agy-") as tmp:
         try:
             proc = subprocess.run(
@@ -184,12 +189,24 @@ def _agy_answer(prompt: str, profile: dict[str, Any], agy_path: str) -> dict[str
                 raise RuntimeError(f"Antigravity CLI exited {proc.returncode}: {proc.stderr[-250:]}")
             stdout = proc.stdout
         except subprocess.TimeoutExpired as exc:
+            timed_out = True
             raw_out = exc.output
             stdout = raw_out.decode("utf-8", errors="replace") if isinstance(raw_out, bytes) else str(raw_out or "")
-            if not any('"event":"result"' in ln or '"event": "result"' in ln for ln in stdout.splitlines()):
-                raise TimeoutError("Antigravity CLI timed out before returning a result") from None
 
-    events = [json.loads(ln) for ln in stdout.splitlines() if ln.strip()]
+    events: list[dict[str, Any]] = []
+    lines = [ln for ln in stdout.splitlines() if ln.strip()]
+    for idx, ln in enumerate(lines):
+        try:
+            ev = json.loads(ln)
+        except json.JSONDecodeError:
+            if timed_out and idx == len(lines) - 1:
+                break
+            raise
+        if not isinstance(ev, dict):
+            raise RuntimeError("Antigravity CLI returned non-object stream-json line")
+        events.append(ev)
+    if timed_out and not any(ev.get("event") == "result" for ev in events):
+        raise TimeoutError("Antigravity CLI timed out before returning a result")
     if not events or any(ev.get("event") not in _AGY_ALLOWED_EVENTS for ev in events):
         raise RuntimeError("Antigravity CLI returned unexpected stream-json events")
     steps = [ev["step_update"] for ev in events if ev["event"] == "step_update"]
@@ -205,9 +222,10 @@ def _agy_answer(prompt: str, profile: dict[str, Any], agy_path: str) -> dict[str
     if len(results) != 1 or results[0].get("status") != "SUCCESS":
         raise RuntimeError("Antigravity CLI did not return a SUCCESS result")
     result = results[0]
-    ans = str(result.get("response") or "").strip()
-    if not ans or result.get("num_turns") != 1:
-        raise RuntimeError("Antigravity CLI returned empty answer or num_turns != 1")
+    raw_resp = result.get("response")
+    if not isinstance(raw_resp, str) or not raw_resp.strip() or result.get("num_turns") != 1:
+        raise RuntimeError("Antigravity CLI returned non-string/empty answer or num_turns != 1")
+    ans = raw_resp.strip()
     usage = result.get("usage") or {}
     return {
         "answer": ans, "stop_reason": "stop",
@@ -232,8 +250,13 @@ def read_run(
         raise ValueError(f"Unsupported backend: {backend}")
     if backend == "openrouter" and not os.environ.get("OPENROUTER_API_KEY"):
         raise RuntimeError("OPENROUTER_API_KEY is required for openrouter backend")
-    if backend == "openai_compat" and not os.environ.get("OPENAI_COMPAT_BASE_URL"):
-        raise RuntimeError("OPENAI_COMPAT_BASE_URL is required for openai_compat backend")
+    if backend == "openai_compat":
+        base_url = os.environ.get("OPENAI_COMPAT_BASE_URL", "")
+        if not base_url:
+            raise RuntimeError("OPENAI_COMPAT_BASE_URL is required for openai_compat backend")
+        parsed_base = urlparse(base_url)
+        if parsed_base.scheme not in ("https", "http") or not parsed_base.netloc:
+            raise ValueError(f"OPENAI_COMPAT_BASE_URL must use http/https with host: {base_url!r}")
     agy_path = _resolve_agy_executable() if backend == "agy" else ""
 
     profile = make_reader_profile(
@@ -294,7 +317,7 @@ def read_run(
         reader_output_tokens=sum(a["output_tokens"] for a in answers),
     )
     receipt["dispositions"] = disp
-    (out_dir / "reader_profile.json").write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
-    (out_dir / "answers.json").write_text(json.dumps(answers, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (out_dir / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "reader_profile.json").write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8", newline="\n")
+    (out_dir / "answers.json").write_text(json.dumps(answers, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    (out_dir / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8", newline="\n")
     return receipt
