@@ -21,7 +21,7 @@ from .stats import build_report
 from .validate import validate_repo
 
 _CONVERTERS = {"locomo": "locomo.py", "longmemeval-v2": "longmemeval_v2.py", "beam": "beam.py"}
-_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _EXCL_ARG = (("--exclude", "--exclude-file"), {"dest": "exclude", "type": Path, "nargs": "+", "action": "extend", "default": []})
 
 
@@ -125,15 +125,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif a.cmd == "grade":
         verdicts, commits = list(a.verdicts), list(a.commits)
         if a.grader_plugin is not None:
+            if commits:
+                raise ValueError("Confirmatory --commits cannot be combined with on-the-fly --grader-plugin; run plugin + gmes commit before grading")
             if not _SAFE_ID_RE.match(a.grader_id) or ".." in a.grader_id:
                 raise ValueError(f"Unsafe grader_id: {a.grader_id!r}")
-            pv, pc = a.blind / f"verdict_{a.grader_id}.json", a.blind / f"commit_{a.grader_id}.json"
+            pv = a.blind / f"verdict_{a.grader_id}.json"
             if (rc := _run_plugin(a.grader_plugin, ["--packet", str(a.blind / "blind_packet.json"), "--out", str(pv), "--grader-id", a.grader_id, "--grader-lab", a.grader_lab])) != 0:
                 return rc
-            commit_verdict(pv, pc)
             verdicts.insert(0, pv)
-            if not a.verdicts or a.commits:
-                commits.insert(0, pc)
         if not verdicts:
             raise ValueError("grade requires --verdicts or --grader-plugin")
         res = reconcile_and_unblind(a.blind, verdicts, commit_paths=commits, adjudicated_path=a.adjudicated, out_path=a.out)

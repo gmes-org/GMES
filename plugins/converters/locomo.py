@@ -153,6 +153,11 @@ def convert_locomo(
                 "turns": turns,
             })
 
+    if abs_quota < 0:
+        raise ValueError("abs_quota must be non-negative")
+    qids = [r["question_id"] for r in rows]
+    if len(set(qids)) != len(qids):
+        raise ValueError("Duplicate question_id in LoCoMo source dataset")
     if n is not None:
         picked = select_cohort(rows, n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
     else:
@@ -160,6 +165,8 @@ def convert_locomo(
         picked.sort(key=lambda r: sha256_bytes(f"{seed}:{r['question_id']}".encode("utf-8")))
         if not picked:
             raise ValueError("Zero eligible LoCoMo cases remain after exclusions")
+        if sum(1 for r in picked if r["is_abstention"]) < abs_quota:
+            raise ValueError(f"Insufficient eligible LoCoMo abstention rows for abs_quota={abs_quota}")
 
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     golds: list[dict[str, Any]] = []

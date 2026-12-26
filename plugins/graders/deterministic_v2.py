@@ -19,34 +19,39 @@ from gmes import sha256_bytes, write_json
 from gmes.readers import is_abstention_text
 
 _ARTICLES_RE = re.compile(r"\b(?:a|an|the)\b", re.I)
+_NON_DEC_DOT_RE = re.compile(r"(?<!\d)\.(?!\d)")
 _PUNCT_RE = re.compile(r"[^\w\s.\-]", re.UNICODE)
 _WS_RE = re.compile(r"\s+")
-_NUM_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
-_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.S | re.I)
+_NUM_BASE = r"(?<![A-Za-z0-9_])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?"
+_FENCE_RE = re.compile(r"```([A-Za-z0-9_-]*)\s*(.*?)\s*```", re.S)
 
 
 def normalize_text(text: str) -> str:
     s = _PUNCT_RE.sub(" ", (text or "").strip().casefold())
+    s = _NON_DEC_DOT_RE.sub(" ", s)
     s = _ARTICLES_RE.sub(" ", s)
     return _WS_RE.sub(" ", s).strip()
 
 
 def _extract_json_value(text: str) -> Any:
     raw = (text or "").strip()
-    if m := _FENCE_RE.search(raw):
-        raw = m.group(1).strip()
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        pass
+    fences = list(_FENCE_RE.finditer(raw))
+    candidates = [m.group(2).strip() for m in fences if m.group(1).lower() == "json"]
+    candidates += [m.group(2).strip() for m in fences if m.group(1).lower() != "json"]
+    candidates.append(raw)
     decoder = json.JSONDecoder()
-    for idx, ch in enumerate(raw):
-        if ch in "{[":
-            try:
-                val, _ = decoder.raw_decode(raw, idx)
-                return val
-            except json.JSONDecodeError:
-                continue
+    for cand in candidates:
+        try:
+            return json.loads(cand)
+        except json.JSONDecodeError:
+            pass
+        for idx, ch in enumerate(cand):
+            if ch in "{[":
+                try:
+                    val, _ = decoder.raw_decode(cand, idx)
+                    return val
+                except json.JSONDecodeError:
+                    continue
     return None
 
 
@@ -102,21 +107,36 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
     mode = str(spec.get("mode") or "exact")
 
     if mode == "json_state":
+        try:
+            tol = float(spec.get("tolerance", 1e-6))
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(tol) or tol < 0:
+            return False
         parsed = _extract_json_value(answer)
         if parsed is None:
             return False
-        tol = float(spec.get("tolerance", 1e-6))
         return _state_matches(parsed, spec.get("expected"), tolerance=tol)
 
     if mode == "numeric":
-        expected = float(spec["expected"])
-        tol = float(spec.get("tolerance", 1e-6))
+        if "expected" not in spec or isinstance(spec["expected"], bool):
+            return False
+        try:
+            expected = float(spec["expected"])
+            tol = float(spec.get("tolerance", 1e-6))
+        except (TypeError, ValueError):
+            return False
         if not (math.isfinite(expected) and math.isfinite(tol) and tol >= 0):
             return False
-        unit = str(spec.get("unit") or "").strip().casefold()
-        if unit and unit not in answer.casefold():
-            return False
-        nums = [float(m.group(0).replace(",", "")) for m in _NUM_RE.finditer(answer)]
+        unit = str(spec.get("unit") or "").strip()
+        if unit:
+            unit_re = re.compile(rf"(?:(?<=\d)|(?<![A-Za-z0-9_])){re.escape(unit)}(?![A-Za-z0-9_])", re.I)
+            if not unit_re.search(answer):
+                return False
+            num_pat = re.compile(rf"{_NUM_BASE}(?=(?:\s*{re.escape(unit)})?(?![A-Za-z0-9_]))", re.I)
+        else:
+            num_pat = re.compile(rf"{_NUM_BASE}(?![A-Za-z0-9_])")
+        nums = [float(m.group(0).replace(",", "")) for m in num_pat.finditer(answer)]
         if not nums:
             return False
         if spec.get("match_last"):
@@ -139,7 +159,12 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
     if mode == "regex":
         pattern = str(spec.get("pattern") or spec.get("expected") or "")
         flags = 0 if spec.get("case_sensitive") else re.I
-        return bool(pattern) and bool(re.search(pattern, answer, flags))
+        if not pattern:
+            return False
+        try:
+            return bool(re.search(pattern, answer, flags))
+        except re.error:
+            return False
 
     # Default: exact normalized string match (with optional aliases)
     want_set = {normalize_text(str(spec.get("expected", "")))}

@@ -23,10 +23,10 @@ _DECODE_CHUNK = 65536
 
 
 def _iter_json_array_stream(path: Path) -> Iterator[dict[str, Any]]:
-    """Stream top-level JSON array items incrementally without loading multi-GB files into RAM."""
+    """Stream top-level JSON array items incrementally with strict EOF, comma, and trailing-byte checks."""
     decoder = json.JSONDecoder()
     buf = ""
-    started = False
+    state = "start"  # start -> item_or_end -> comma_or_end -> item -> closed
     with path.open("r", encoding="utf-8-sig") as fh:
         while True:
             chunk = fh.read(_DECODE_CHUNK)
@@ -38,23 +38,37 @@ def _iter_json_array_stream(path: Path) -> Iterator[dict[str, Any]]:
                     pos += 1
                 if pos >= len(buf):
                     break
-                if not started:
+                if state == "closed":
+                    raise ValueError(f"{path.name}: trailing data after JSON root")
+                if state == "start":
                     if buf[pos] == "{":
-                        obj = json.loads(buf[pos:] + fh.read())
+                        full = buf[pos:] + fh.read()
+                        obj, end_idx = decoder.raw_decode(full, 0)
+                        if full[end_idx:].strip():
+                            raise ValueError(f"{path.name}: trailing data after JSON object")
                         if not isinstance(obj, dict):
                             raise ValueError(f"{path.name}: expected JSON object")
                         yield obj
                         return
                     if buf[pos] != "[":
                         raise ValueError(f"{path.name}: expected top-level JSON array '[' or object '{{'")
-                    started = True
+                    state = "item_or_end"
                     pos += 1
                     continue
-                if buf[pos] == "]":
-                    return
-                if buf[pos] == ",":
+                if state == "item_or_end" and buf[pos] == "]":
+                    state = "closed"
                     pos += 1
                     continue
+                if state == "comma_or_end":
+                    if buf[pos] == ",":
+                        state = "item"
+                        pos += 1
+                        continue
+                    if buf[pos] == "]":
+                        state = "closed"
+                        pos += 1
+                        continue
+                    raise ValueError(f"{path.name}: expected ',' or ']' in JSON array")
                 try:
                     obj, end_pos = decoder.raw_decode(buf, pos)
                 except json.JSONDecodeError:
@@ -65,10 +79,11 @@ def _iter_json_array_stream(path: Path) -> Iterator[dict[str, Any]]:
                     raise ValueError(f"{path.name}: each BEAM record must be a JSON object")
                 yield obj
                 pos = end_pos
+                state = "comma_or_end"
             buf = buf[pos:]
             if eof:
-                if buf.strip() and buf.strip() != "]":
-                    raise ValueError(f"{path.name}: truncated JSON array")
+                if state != "closed":
+                    raise ValueError(f"{path.name}: truncated or unclosed JSON array (state={state})")
                 return
 
 
@@ -215,7 +230,7 @@ def convert_beam(
     """Stream BEAM (1M to 10M) records directly into canonical GMES JSONL with bounded RAM."""
     if not 2 <= len(cohort_id) <= 64:
         raise ValueError("cohort_id length must be between 2 and 64")
-    if n is not None and (n <= 0 or abs_quota < 0 or abs_quota > n):
+    if abs_quota < 0 or (n is not None and (n <= 0 or abs_quota > n)):
         raise ValueError("Invalid n or abs_quota")
 
     dataset_sha = _hash_source(source_path)
@@ -304,8 +319,8 @@ def convert_beam(
 
     if not case_ids:
         raise ValueError("Zero eligible BEAM cases written after exclusions")
-    if n is not None and (len(case_ids) < n or abs_written < abs_quota):
-        raise ValueError(f"Insufficient eligible BEAM rows (written={len(case_ids)}/{n}, abs={abs_written}/{abs_quota})")
+    if abs_written < abs_quota or (n is not None and len(case_ids) < n):
+        raise ValueError(f"Insufficient eligible BEAM rows (written={len(case_ids)}, target={n}, abs={abs_written}/{abs_quota})")
 
     write_json(out_jsonl.with_suffix(".gold.private.json"), golds, ensure_ascii=False)
     manifest: dict[str, Any] = {

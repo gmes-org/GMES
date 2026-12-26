@@ -25,13 +25,19 @@ def _format_turn_text(msg: dict[str, Any]) -> str:
     parts: list[str] = []
     if tool_name := msg.get("tool_name") or msg.get("name"):
         parts.append(f"[tool:{tool_name}]")
-    if "tool_call" in msg and msg["tool_call"] is not None:
-        tc = msg["tool_call"]
-        parts.append(tc if isinstance(tc, str) else json.dumps(tc, sort_keys=True, ensure_ascii=False))
-    if "arguments" in msg and msg["arguments"] is not None:
+    for tc_key in ("tool_call", "tool_calls"):
+        if msg.get(tc_key) is not None:
+            tc = msg[tc_key]
+            parts.append(tc if isinstance(tc, str) else json.dumps(tc, sort_keys=True, ensure_ascii=False))
+    if msg.get("arguments") is not None:
         args = msg["arguments"]
         parts.append(f"args={args if isinstance(args, str) else json.dumps(args, sort_keys=True, ensure_ascii=False)}")
-    body = msg.get("content", msg.get("text", msg.get("tool_output", msg.get("output"))))
+    body = None
+    for key in ("content", "text", "tool_output", "output"):
+        val = msg.get(key)
+        if val is not None and (not isinstance(val, str) or val.strip()):
+            body = val
+            break
     if body is not None:
         parts.append(body if isinstance(body, str) else json.dumps(body, sort_keys=True, ensure_ascii=False))
     return " ".join(p for p in parts if p).strip()
@@ -125,9 +131,14 @@ def convert_longmemeval_v2(
     if not raw_rows:
         raise ValueError("Empty LongMemEval-V2 source dataset")
 
+    if abs_quota < 0:
+        raise ValueError("abs_quota must be non-negative")
     for i, r in enumerate(raw_rows):
         if "question_id" not in r:
             r["question_id"] = str(r.get("case_id") or r.get("id") or f"lmev2_{i:05d}")
+    qids = [str(r["question_id"]) for r in raw_rows]
+    if len(set(qids)) != len(qids):
+        raise ValueError("Duplicate question_id in LongMemEval-V2 source dataset")
 
     if n is not None:
         picked = select_cohort(raw_rows, n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
@@ -136,6 +147,8 @@ def convert_longmemeval_v2(
         picked.sort(key=lambda r: sha256_bytes(f"{seed}:{r['question_id']}".encode("utf-8")))
         if not picked:
             raise ValueError("Zero eligible LongMemEval-V2 rows remain after exclusions")
+        if sum(1 for r in picked if is_abstention_row(r)) < abs_quota:
+            raise ValueError(f"Insufficient eligible LongMemEval-V2 abstention rows for abs_quota={abs_quota}")
 
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     golds: list[dict[str, Any]] = []

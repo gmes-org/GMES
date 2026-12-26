@@ -236,6 +236,88 @@ class TestPhase2Plugins(unittest.TestCase):
             self.assertEqual(m_dir["n_assigned"], 2)
             self.assertEqual(m_dir["abs_quota"], 1)
 
+    def test_pr9_qa_regressions_p0_p1_p2(self) -> None:
+        from plugins.converters.longmemeval_v2 import _format_turn_text
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # P0-1 & P2-2: on-the-fly --grader-plugin stays diagnostic (all_committed=False), rejects --commits, rejects leading-hyphen grader_id
+            out_lme = root / "lme.jsonl"
+            convert_longmemeval_v2(FIXTURES / "longmemeval_v2_sample.jsonl", out_lme, cohort_id="p0-check-v1")
+            run_cohort(out_lme, f"{sys.executable} {REPO / 'adapters' / 'bm25_packer_track1b.py'}", root / "r1", track="1B", system_name="sa")
+            run_cohort(out_lme, f"{sys.executable} {REPO / 'adapters' / 'bm25_packer_track1b.py'} --max-items 1", root / "r2", track="1B", system_name="sb")
+            read_run(root / "r1", out_lme, root / "rd1", backend="mock")
+            read_run(root / "r2", out_lme, root / "rd2", backend="mock")
+            blind_dir = root / "blind"
+            create_blind_packet([root / "rd1", root / "rd2"], out_lme, out_lme.with_suffix(".gold.private.json"), blind_dir)
+            det_plugin = REPO / "plugins" / "graders" / "deterministic_v2.py"
+
+            with self.assertRaisesRegex(ValueError, "Unsafe grader_id"):
+                cli_main(["grade", "--blind", str(blind_dir), "--grader-plugin", str(det_plugin), "--grader-id=--out"])
+            with self.assertRaisesRegex(ValueError, "Confirmatory --commits"):
+                cli_main(["grade", "--blind", str(blind_dir), "--grader-plugin", str(det_plugin), "--commits", str(root / "c.json")])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(["grade", "--blind", str(blind_dir), "--grader-plugin", str(det_plugin), "--grader-id", "det1", "--grader-lab", "AutoLab"])
+            self.assertEqual(rc, 0)
+            graded = json.loads((blind_dir / "graded.json").read_text(encoding="utf-8"))
+            self.assertFalse(graded["all_committed"])
+
+            # P1-1: p95 alphanumeric token ignored, attached 42.5ms accepted, "params" substring rejected
+            num_spec = json.dumps({"mode": "numeric", "expected": 42.5, "tolerance": 0.1, "unit": "ms"})
+            self.assertTrue(grade_answer("Measured p95 latency is 42.5 ms after caching.", num_spec, False))
+            self.assertTrue(grade_answer("Measured p95 latency is 42.5ms.", num_spec, False))
+            self.assertFalse(grade_answer("System params: 42.5 seconds", num_spec, False))
+
+            # P1-2: trailing sentence periods stripped cleanly across exact, set_match, json_state while preserving decimals
+            self.assertTrue(grade_answer("Beagle.", "Beagle", False))
+            self.assertTrue(grade_answer("Cobalt blue.", "Cobalt blue", False))
+            self.assertTrue(grade_answer("Portland and Seattle.", json.dumps({"mode": "set_match", "expected": ["Seattle", "Portland"]}), False))
+            self.assertTrue(grade_answer('{"status": "healthy."}', json.dumps({"mode": "json_state", "expected": {"status": "healthy"}}), False))
+
+            # P1-3: strict BEAM JSON array stream rejects truncated arrays, trailing commas, missing commas, trailing garbage
+            one_rec = json.dumps(json.loads((FIXTURES / "beam_sample.json").read_text(encoding="utf-8"))[0])
+            for name, bad_payload in [
+                ("trunc.json", "[" + one_rec),
+                ("trail_comma.json", "[" + one_rec + ","),
+                ("trail_garbage.json", "[" + one_rec + "] GARBAGE"),
+                ("no_comma.json", "[" + one_rec + one_rec + "]"),
+            ]:
+                fp = root / name
+                fp.write_text(bad_payload, encoding="utf-8")
+                with self.assertRaises(ValueError, msg=f"Should reject {name}"):
+                    convert_beam(fp, root / f"out_{name}.jsonl", cohort_id="bad-beam-v1")
+
+            # P1-4: duplicate question_id and invalid abs_quota rejected even when n=None
+            dup_loc = root / "dup_locomo.json"
+            loc_data = json.loads((FIXTURES / "locomo_sample.json").read_text(encoding="utf-8"))
+            dup_loc.write_text(json.dumps([loc_data[0], loc_data[0]]), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Duplicate question_id"):
+                convert_locomo(dup_loc, root / "dloc.jsonl", cohort_id="dup-loc-v1")
+            with self.assertRaisesRegex(ValueError, "abs_quota"):
+                convert_locomo(FIXTURES / "locomo_sample.json", root / "abs_loc.jsonl", cohort_id="abs-loc-v1", abs_quota=5)
+            dup_v2 = root / "dup_v2.jsonl"
+            v2_line = (FIXTURES / "longmemeval_v2_sample.jsonl").read_text(encoding="utf-8").splitlines()[0]
+            dup_v2.write_text(v2_line + "\n" + v2_line + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Duplicate question_id"):
+                convert_longmemeval_v2(dup_v2, root / "dv2.jsonl", cohort_id="dup-v2-v1")
+            with self.assertRaisesRegex(ValueError, "abs_quota"):
+                convert_beam(FIXTURES / "beam_sample.json", root / "bad_babs.jsonl", cohort_id="babs-v1", abs_quota=-1)
+
+            # P1-5: null content falls back to tool_output, and plural tool_calls serialized cleanly
+            t1 = _format_turn_text({"role": "tool", "tool_name": "kubectl", "content": None, "tool_output": {"status": "healthy"}})
+            self.assertIn("healthy", t1)
+            t2 = _format_turn_text({"role": "assistant", "content": None, "tool_calls": [{"name": "kubectl", "arguments": {"cmd": "scale"}}]})
+            self.assertIn("kubectl", t2)
+
+            # P2-1: multiple fenced blocks prefer json fence; malformed specs return False cleanly
+            multi_fence = "```bash\nkubectl get pods\n```\n```json\n{\"status\": \"healthy\", \"replicas\": 3}\n```"
+            self.assertTrue(grade_answer(multi_fence, json.dumps({"mode": "json_state", "expected": {"status": "healthy", "replicas": 3}}), False))
+            self.assertFalse(grade_answer("42.5", json.dumps({"mode": "numeric"}), False))
+            self.assertFalse(grade_answer('{"x": 1}', json.dumps({"mode": "json_state", "expected": {"x": 1}, "tolerance": -1}), False))
+            self.assertFalse(grade_answer("hello", json.dumps({"mode": "regex", "pattern": "[unclosed"}), False))
+
 
 if __name__ == "__main__":
     unittest.main()
