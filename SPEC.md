@@ -36,6 +36,7 @@ The keywords **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, and **MAY** in th
 - **Zero Dataset-Name Routing:** Adapters MUST execute one uniform version and configuration across all cases in a cohort. Per-question query rewrites, manual date-filter substitutions, or dataset-specific code branches invalidate compliance.
 - **Prior-Exposure Union Exclusion:** Before freezing a confirmatory cohort (`N >= 200`), every participating lab MUST submit its list of previously inspected dataset IDs (including all public pilot IDs such as `recall-relay-50-v1`). The union of all declared IDs MUST be excluded prior to deterministic SHA-256 sorting and stratified sampling.
 - **Abstention Cases (`_abs`):** Confirmatory cohorts MUST include unanswerable/abstention cases (`is_abstention: true` inside `gold.private.json`) evaluated under a pre-registered binary rule (Section 8).
+- **Dataset-Agnostic Benchmark Compatibility (Informative):** Because `gmes.envelope.v1` uses unbounded positional IDs (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`) and supports `user`, `assistant`, `system`, and `tool` roles, the same schema represents `LoCoMo`, `LongMemEval-S`, `LongMemEval-M`, `LongMemEval-V2` (agent trajectories), and `BEAM` (1M to 10M token scale). Milestone 1+ ships built-in LongMemEval JSON export (`LongMemEval-S` and `LongMemEval-M`); Milestone 2 / Phase 2 adds external converters (`LoCoMo`, `LongMemEval-V2`, `BEAM`) plus streaming batched ingestion (`ingest_batch` / `ingest_done`) for 10M-token histories.
 
 ---
 
@@ -91,6 +92,8 @@ sequenceDiagram
 ```
 
 Failure handling: Non-zero exit codes, malformed JSON, unknown turn IDs, unknown item keys, or timeouts MUST NOT be silently dropped; they MUST be recorded under `timeout`, `transport_error`, `budget_violation`, or `tool_violation`.
+
+*Milestone 2 Scaling Note (Informative):* For ultra-long histories such as `BEAM 10M`, Milestone 2 extends Stage 1 with streaming batched ingestion (`ingest_batch` followed by `ingest_done`) over the same subprocess pipe so 10M-token histories avoid single-line JSONL memory pressure while preserving strict physical separation from Stage 2 queries.
 
 ---
 

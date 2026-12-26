@@ -87,7 +87,7 @@ Every GMES `receipt.json` records **three metered axes** plus a **hardware calib
 
 - **Tier 0 (Public Dev / Integration Smoke, Non-Confirmatory):** Small cohorts (e.g., `recall-relay-50-v1`, `N = 50`) for adapter validation only.
 - **Phase 1 (Core Confirmatory Baseline):** Fresh unseen `LongMemEval-S` cohort (`N >= 200`, excluding prior-exposure union, including `_abs`) across Track 1A, Track 1B, and optional Track 2.
-- **Phase 2 (Scale & Agent Trajectory Stress):** `LongMemEval-M` (500 sessions), `BEAM 1M` (million-token conversations), and `LongMemEval-V2` (agent execution trajectories).
+- **Phase 2 (Scale & Multi-Benchmark Stress):** `LoCoMo` (multi-session conversational memory), `LongMemEval-M` (500 sessions, ~1.2M tokens/scope), `LongMemEval-V2` (agent execution trajectories using `system` and `tool` roles), and `BEAM` (1M to 10M token scale). All four fit the existing `gmes.envelope.v1` schema (`^s[0-9]{3,}$` unbounded session IDs + 4 turn roles); Milestone 1+ provides built-in LongMemEval JSON export (`LongMemEval-S` / `LongMemEval-M`), while Milestone 2 adds external dataset converters (`LoCoMo`, `LongMemEval-V2`, `BEAM`) and streaming batched ingestion (`ingest_batch` / `ingest_done`) to avoid single-line JSONL memory pressure at 10M-token scale.
 - **Phase 3 (Co-Designed Domain Extension Modules):**
   - *Governance, Security & Provenance Module (co-led with AtMem):* Poisoning containment, read/write authorization boundaries, and verbatim provenance receipts.
   - *State Integrity & Supersession Module (co-led with TACTICO):* Contradiction resolution, bitemporal supersession, and tombstone fidelity.
