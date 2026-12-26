@@ -239,7 +239,7 @@ def _chat_compat_answer(
         raise RuntimeError(f"Model mismatch: {data['model']}")
     choice = (data.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
-    if msg.get("tool_calls") or msg.get("function_call"):
+    if msg.get("tool_calls") or msg.get("function_call") or choice.get("finish_reason") in ("tool_calls", "function_call"):
         raise ToolViolationError("Reader returned unauthorized native tool_calls")
     ans = str(msg.get("content") or "").strip()
     if not ans:
@@ -350,8 +350,17 @@ def read_run(
     """Run a cohort-locked reader over retrieval outputs and emit `answers.json` + `receipt.json`."""
     agy_path = validate_backend(backend)
     profile = make_reader_profile(backend, model, max_tokens=max_tokens, provider=provider, reasoning_effort=reasoning_effort)
-    env_map = {e["case_id"]: e for e in (json.loads(ln) for ln in cohort_path.read_text(encoding="utf-8").splitlines() if ln.strip())}
+    env_map: dict[str, dict[str, Any]] = {}
+    cohort_ids: list[str] = []
+    with cohort_path.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            if ln.strip():
+                e = json.loads(ln)
+                cohort_ids.append(e["case_id"])
+                env_map[e["case_id"]] = {"case_id": e["case_id"], "question": e["question"], "query_date": e["query_date"]}
     outputs = [json.loads(ln) for ln in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if [o["case_id"] for o in outputs] != cohort_ids:
+        raise ValueError("outputs.jsonl case_ids do not match cohort.jsonl")
     receipt = json.loads((run_dir / "receipt.json").read_text(encoding="utf-8"))
     answers, disp = [], {k: 0 for k in DISPOSITIONS}
     for row in outputs:

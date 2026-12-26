@@ -164,7 +164,7 @@ After Stage 1 `ok: true`, the runner sends:
 {"op": "list_tools"}
 ```
 
-The adapter replies with its read-only memory tool catalog (unique tool names; if `read_only` is included it MUST be `true` or the kernel fails the case with `tool_violation`):
+The adapter replies with its read-only memory tool catalog (at most `16` tools, `<= 4,096` UTF-8 bytes serialized to prevent haystack smuggling, clean unique tool names; if `read_only` is included it MUST be `true` or the kernel fails the case with `tool_violation`):
 
 ```json
 {

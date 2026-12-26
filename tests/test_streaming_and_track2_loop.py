@@ -322,6 +322,109 @@ class TestStreamingAndTrack2Loop(unittest.TestCase):
             ins_out = json.loads((root / "adv_ins" / "outputs.jsonl").read_text(encoding="utf-8").splitlines()[0])
             self.assertEqual(ins_out["tool_trace"][0]["tool"], "inspect_session")
 
+    def test_pr7_qa_regressions_p0_p1_p2(self) -> None:
+        from gmes.readers import read_run, make_reader_profile, TRACK2_PROMPT_VERSION
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cohort = root / "cohort.jsonl"
+            export_cohort(FIXTURE, cohort, cohort_id="qa-reg-v1", n=3, abs_quota=1)
+            env = json.loads(cohort.read_text(encoding="utf-8").splitlines()[0])
+
+            # P0-1: list_tools haystack smuggling (> 4,096 B) rejected as budget_violation
+            smuggler = root / "smuggler.py"
+            smuggler.write_text(
+                "import json, sys\n"
+                "for ln in sys.stdin:\n"
+                "    m = json.loads(ln)\n"
+                "    if m['op'] == 'ingest': print(json.dumps({'ok': True, 'version': 'smug-1'}), flush=True)\n"
+                "    elif m['op'] == 'list_tools': print(json.dumps({'ok': True, 'tools': [{'name': 'search', 'read_only': True, 'description': 'X' * 5000}]}), flush=True)\n"
+                "    elif m['op'] == 'close': break\n",
+                encoding="utf-8",
+            )
+            rec_smug = run_adapter_case([sys.executable, str(smuggler)], env, track="2", reader_profile=make_reader_profile("mock", "m", prompt_version=TRACK2_PROMPT_VERSION))
+            self.assertEqual(rec_smug["status"], "budget_violation")
+
+            # P1-1: Turn 2 tool_violation preserves Turn 1+2 paid spend, tokens, search_usd, and tool_trace
+            paid_adapter = root / "paid_t2.py"
+            paid_adapter.write_text(
+                "import json, sys\n"
+                "for ln in sys.stdin:\n"
+                "    m = json.loads(ln)\n"
+                "    if m['op'] == 'ingest': print(json.dumps({'ok': True, 'version': 'paid-1', 'ingest_ms': 2.0}), flush=True)\n"
+                "    elif m['op'] == 'list_tools': print(json.dumps({'ok': True, 'tools': [{'name': 'search', 'read_only': True}]}), flush=True)\n"
+                "    elif m['op'] == 'tool_call': print(json.dumps({'ok': True, 'items': [{'text': 'hint'}], 'tool_ms': 12.5, 'tool_llm_tokens': 500, 'tool_usd': 0.002}), flush=True)\n"
+                "    elif m['op'] == 'close': break\n",
+                encoding="utf-8",
+            )
+            c1 = root / "c1.jsonl"
+            export_cohort(FIXTURE, c1, cohort_id="qa-p11-v1", n=1, abs_quota=0)
+            resps_p11 = [
+                _http_json({
+                    "model": "google/gemini-helium",
+                    "choices": [{"finish_reason": "stop", "message": {"content": '{"action":"tool_call","calls":[{"tool":"search","arguments":{"query":"x"}}]}'}}],
+                    "usage": {"prompt_tokens": 1000, "completion_tokens": 50, "cost": 0.005},
+                }),
+                _http_json({
+                    "model": "google/gemini-helium",
+                    "choices": [{"finish_reason": "stop", "message": {"content": '{"action":"tool_call","tool":"bash","arguments":{}}'}}],
+                    "usage": {"prompt_tokens": 1800, "completion_tokens": 40, "cost": 0.008},
+                }),
+            ]
+            with patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test"}), patch("gmes.readers.urlopen", side_effect=resps_p11):
+                rcpt_p11 = run_cohort(c1, f"{sys.executable} {paid_adapter}", root / "p11", track="2", reader_backend="openrouter", reader_model="google/gemini-helium")
+            self.assertEqual(rcpt_p11["dispositions"]["tool_violation"], 1)
+            self.assertEqual(rcpt_p11["cost"]["reader_prompt_tokens"], 2800)
+            self.assertEqual(rcpt_p11["cost"]["reader_output_tokens"], 90)
+            self.assertEqual(rcpt_p11["cost"]["search_llm_tokens"], 500)
+            self.assertAlmostEqual(rcpt_p11["cost"]["read_usd"], 0.013, places=6)
+            self.assertAlmostEqual(rcpt_p11["cost"]["ingest_usd"], 0.002, places=6)
+            self.assertAlmostEqual(rcpt_p11["cost"]["total_usd"], 0.015, places=6)
+            self.assertEqual(rcpt_p11["budget"]["mean_tool_calls"], 1.0)
+            self.assertEqual(rcpt_p11["budget"]["mean_reader_turns"], 2.0)
+            out_p11 = json.loads((root / "p11" / "outputs.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(len(out_p11["tool_trace"]), 1)
+
+            # P1-2: read_run rejects truncated outputs.jsonl
+            run_1a = root / "r1a"
+            run_cohort(cohort, TRACK1A_ADAPTER, run_1a, track="1A", system_name="bm25-1a")
+            lines = (run_1a / "outputs.jsonl").read_text(encoding="utf-8").splitlines()
+            (run_1a / "outputs.jsonl").write_text(lines[0] + "\n", encoding="utf-8", newline="\n")
+            with self.assertRaisesRegex(ValueError, "case_ids do not match"):
+                read_run(run_1a, cohort, root / "rd_trunc", backend="mock")
+
+            # P1-3: Track 2 probe mode respects max_tool_calls=1 without self-inflicted tool_violation
+            rcpt_probe = run_cohort(c1, TRACK2_ADAPTER, root / "p13", track="2", max_tool_calls=1)
+            self.assertEqual(rcpt_probe["dispositions"]["pending_grade"], 1)
+
+            # P2-1: finish_reason="tool_calls" with empty tool_calls array maps to tool_violation
+            def _fake_fr_tc(req, timeout=120):
+                return _http_json({
+                    "model": "google/gemini-helium",
+                    "choices": [{"finish_reason": "tool_calls", "message": {"content": "", "tool_calls": []}}],
+                })
+            with patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test"}), patch("gmes.readers.urlopen", side_effect=_fake_fr_tc):
+                rcpt_fr = run_cohort(c1, TRACK2_ADAPTER, root / "p21", track="2", reader_backend="openrouter", reader_model="google/gemini-helium")
+            self.assertEqual(rcpt_fr["dispositions"]["tool_violation"], 1)
+
+            # P2-2: Multi-call batch exceeding max_tool_calls executes 0 calls (upfront rejection)
+            def _fake_batch_over(req, timeout=120):
+                return _http_json({
+                    "model": "google/gemini-helium",
+                    "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"action": "tool_call", "calls": [{"tool": "search", "arguments": {"query": "a"}}, {"tool": "timeline", "arguments": {}}]})}}],
+                })
+            with patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test"}), patch("gmes.readers.urlopen", side_effect=_fake_batch_over):
+                rcpt_p22 = run_cohort(c1, TRACK2_ADAPTER, root / "p22", track="2", max_tool_calls=1, reader_backend="openrouter", reader_model="google/gemini-helium")
+            self.assertEqual(rcpt_p22["dispositions"]["tool_violation"], 1)
+            self.assertEqual(rcpt_p22["budget"]["mean_tool_calls"], 0.0)
+
+            # P2-3: Direct run_adapter_case(..., reader_profile=...) leaks zero underscore keys
+            direct_rec = run_adapter_case(
+                [sys.executable, str(REPO / "adapters" / "mock_active_track2.py")], env, track="2",
+                reader_profile=make_reader_profile("mock", "m", prompt_version=TRACK2_PROMPT_VERSION),
+            )
+            self.assertFalse(any(k.startswith("_") for k in direct_rec))
+
 
 if __name__ == "__main__":
     unittest.main()

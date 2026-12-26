@@ -116,13 +116,15 @@ def _stage1_ingest(
 def _validate_tools(tools: Any) -> tuple[list[dict[str, Any]], set[str]]:
     if not isinstance(tools, list) or not tools:
         raise ToolViolationError("Track 2 adapter must declare at least one read-only tool")
+    if len(tools) > 16 or len(json.dumps(tools, ensure_ascii=False).encode("utf-8")) > 4096:
+        raise BudgetViolationError("Track 2 list_tools catalog exceeds 16 tools or 4,096 UTF-8 bytes")
     clean, names = [], set()
     for t in tools:
-        if not isinstance(t, dict) or not isinstance(t.get("name"), str) or not t["name"].strip():
-            raise ToolViolationError("Track 2 declared tools must be objects with non-empty string 'name'")
+        if not isinstance(t, dict) or not isinstance(t.get("name"), str) or not t["name"].strip() or t["name"] != t["name"].strip():
+            raise ToolViolationError("Track 2 declared tools must be objects with clean non-empty string 'name'")
         if "read_only" in t and t["read_only"] is not True:
             raise ToolViolationError(f"Track 2 tool '{t['name']}' is not read-only")
-        name = t["name"].strip()
+        name = t["name"]
         if name in names:
             raise ToolViolationError(f"Duplicate Track 2 tool name '{name}'")
         names.add(name)
@@ -131,9 +133,9 @@ def _validate_tools(tools: Any) -> tuple[list[dict[str, Any]], set[str]]:
 
 
 def _stage2_active(
-    proc: subprocess.Popen[str], envelope: dict[str, Any], err_tail: deque[str], *,
+    proc: subprocess.Popen[str], envelope: dict[str, Any], err_tail: deque[str], timed_out: threading.Event, *,
     max_turns: int, max_tool_calls: int, max_active_bytes: int,
-    reader_profile: dict[str, Any] | None, agy_path: str,
+    reader_profile: dict[str, Any] | None, agy_path: str, answer_out: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute Track 2 bounded active memory (interactive reader loop or deterministic probe)."""
     tools, allowed = _validate_tools(_rpc(proc, {"op": "list_tools"}, err_tail).get("tools"))
@@ -167,44 +169,50 @@ def _stage2_active(
             "budget_truncated_bytes": trunc, "tool_calls": len(trace), "tool_trace": trace,
         }
         if reader_profile is not None:
-            out.update(
-                reader_turns=r_turns, reader_prompt_tokens=r_ptok, reader_output_tokens=r_otok,
-                read_usd=round(r_usd, 6), _answer=answer, _stop_reason=stop,
-            )
+            out.update(reader_turns=r_turns, reader_prompt_tokens=r_ptok, reader_output_tokens=r_otok, read_usd=round(r_usd, 6))
+            if answer_out is not None:
+                answer_out.update(answer=answer, stop_reason=stop)
         return out
 
-    if reader_profile is None:
-        primary = "search" if "search" in allowed else sorted(allowed)[0]
-        toks = [w for w in envelope["question"].replace("?", " ").split() if len(w) > 3]
-        queries = [envelope["question"], " ".join(toks[:3])] if len(toks) >= 3 else [envelope["question"]]
-        for t_idx, q_str in enumerate(queries[:max_turns], start=1):
-            _call_one(t_idx, primary, {"query": q_str, "limit": 5})
-        return _finish()
+    try:
+        if reader_profile is None:
+            primary = "search" if "search" in allowed else sorted(allowed)[0]
+            toks = [w for w in envelope["question"].replace("?", " ").split() if len(w) > 3]
+            queries = [envelope["question"], " ".join(toks[:3])] if len(toks) >= 3 else [envelope["question"]]
+            for t_idx, q_str in enumerate(queries[: min(max_turns, max_tool_calls)], start=1):
+                _call_one(t_idx, primary, {"query": q_str, "limit": 5})
+            return _finish()
 
-    backend = reader_profile["backend"]
-    for turn in range(1, max_turns + 1):
-        r_turns = turn
-        obs_log = "\n".join(obs_chunks)
-        prompt = build_track2_prompt(
-            envelope, tools, obs_log, turn=turn, max_turns=max_turns,
-            calls_used=len(trace), max_calls=max_tool_calls, bytes_used=cum_bytes, max_bytes=max_active_bytes,
-        )
-        res = mock_track2_turn(envelope, tools, obs_log, prompt, turn=turn, max_turns=max_turns) if backend == "mock" else call_reader_prompt(prompt, reader_profile, agy_path)
-        r_ptok += res["prompt_tokens"]
-        r_otok += res["output_tokens"]
-        r_usd += res["read_usd"]
-        if res["stop_reason"] == "length":
-            return _finish("truncated_max_tokens", "Reader hit max_tokens during Track 2 loop", None, "length")
-        act = parse_track2_action(res["answer"], allowed)
-        if act["action"] == "answer":
-            return _finish("ok", None, act["answer"], res["stop_reason"])
-        if turn >= max_turns:
-            raise ToolViolationError(f"Track 2 reader requested tool_call on final turn {turn}/{max_turns}")
-        for call in act["calls"]:
-            t_items = _call_one(turn, call["tool"], call["arguments"])
-            packed, _, _ = pack_items(t_items, max_bytes=max_active_bytes)
-            obs_chunks.append(f"Turn {turn} {call['tool']}({json.dumps(call['arguments'], ensure_ascii=False)}):\n{packed or '(no matches)'}")
-    raise ToolViolationError(f"Track 2 loop ended after {max_turns} turns without a final answer")
+        backend = reader_profile["backend"]
+        for turn in range(1, max_turns + 1):
+            r_turns = turn
+            obs_log = "\n".join(obs_chunks)
+            prompt = build_track2_prompt(
+                envelope, tools, obs_log, turn=turn, max_turns=max_turns,
+                calls_used=len(trace), max_calls=max_tool_calls, bytes_used=cum_bytes, max_bytes=max_active_bytes,
+            )
+            res = mock_track2_turn(envelope, tools, obs_log, prompt, turn=turn, max_turns=max_turns) if backend == "mock" else call_reader_prompt(prompt, reader_profile, agy_path)
+            r_ptok += res["prompt_tokens"]
+            r_otok += res["output_tokens"]
+            r_usd += res["read_usd"]
+            if res["stop_reason"] == "length":
+                return _finish("truncated_max_tokens", "Reader hit max_tokens during Track 2 loop", None, "length")
+            act = parse_track2_action(res["answer"], allowed)
+            if act["action"] == "answer":
+                return _finish("ok", None, act["answer"], res["stop_reason"])
+            if turn >= max_turns:
+                raise ToolViolationError(f"Track 2 reader requested tool_call on final turn {turn}/{max_turns}")
+            if len(trace) + len(act["calls"]) > max_tool_calls:
+                raise ToolViolationError(f"Exceeded max_tool_calls={max_tool_calls}")
+            for call in act["calls"]:
+                t_items = _call_one(turn, call["tool"], call["arguments"])
+                packed, _, _ = pack_items(t_items, max_bytes=max_active_bytes)
+                obs_chunks.append(f"Turn {turn} {call['tool']}({json.dumps(call['arguments'], ensure_ascii=False)}):\n{packed or '(no matches)'}")
+        raise ToolViolationError(f"Track 2 loop ended after {max_turns} turns without a final answer")
+    except BudgetViolationError as exc:
+        return _finish("budget_violation", str(exc)[:300])
+    except Exception as exc:
+        return _finish("timeout" if timed_out.is_set() else classify_reader_exc(exc), str(exc)[:300])
 
 
 def run_adapter_case(
@@ -212,7 +220,7 @@ def run_adapter_case(
     max_items: int = DEFAULT_TRACK1A_K, max_bytes: int = DEFAULT_MAX_BYTES,
     max_turns: int = DEFAULT_MAX_TURNS, max_tool_calls: int = DEFAULT_MAX_TOOL_CALLS,
     max_active_bytes: int = DEFAULT_MAX_ACTIVE_BYTES, ingest_batch_size: int = 0,
-    reader_profile: dict[str, Any] | None = None, agy_path: str = "",
+    reader_profile: dict[str, Any] | None = None, agy_path: str = "", answer_out: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute one isolated case with physical two-stage JSONL causal isolation."""
     if track not in TRACKS or min(max_items, max_bytes, max_turns, max_tool_calls, max_active_bytes) < 1 or ingest_batch_size < 0:
@@ -263,19 +271,20 @@ def run_adapter_case(
             rec.update(context=ctx, context_bytes=cbytes, budget_truncated_bytes=trunc)
         else:
             rec.update(_stage2_active(
-                proc, envelope, err_tail, max_turns=max_turns, max_tool_calls=max_tool_calls,
-                max_active_bytes=max_active_bytes, reader_profile=reader_profile, agy_path=agy_path,
+                proc, envelope, err_tail, timed_out, max_turns=max_turns, max_tool_calls=max_tool_calls,
+                max_active_bytes=max_active_bytes, reader_profile=reader_profile, agy_path=agy_path, answer_out=answer_out,
             ))
 
-        try:
-            assert proc.stdin is not None
-            proc.stdin.write('{"op":"close"}\n')
-            proc.stdin.flush()
-            proc.stdin.close()
-        except OSError:
-            pass
-        if (rc := proc.wait(timeout=5)) != 0:
-            raise RuntimeError(f"Adapter exited with non-zero code {rc}")
+        if rec["status"] == "ok":
+            try:
+                assert proc.stdin is not None
+                proc.stdin.write('{"op":"close"}\n')
+                proc.stdin.flush()
+                proc.stdin.close()
+            except OSError:
+                pass
+            if (rc := proc.wait(timeout=5)) != 0:
+                raise RuntimeError(f"Adapter exited with non-zero code {rc}")
     except BudgetViolationError as exc:
         rec.update(status="budget_violation", error=str(exc))
     except Exception as exc:
@@ -355,12 +364,14 @@ def run_cohort(
                 continue
             env = json.loads(line)
             cohort_id = cohort_id or env["cohort_id"]
+            ans_box: dict[str, Any] = {}
             rec = run_adapter_case(
                 cmd, env, track=track, timeout_s=timeout_s, max_items=max_items, max_bytes=max_bytes,
                 max_turns=max_turns, max_tool_calls=max_tool_calls, max_active_bytes=eff_active,
                 ingest_batch_size=ingest_batch_size, reader_profile=reader_profile, agy_path=agy_path,
+                answer_out=ans_box if reader_profile is not None else None,
             )
-            ans_text, stop_r = rec.pop("_answer", None), rec.pop("_stop_reason", None)
+            ans_text, stop_r = ans_box.get("answer"), ans_box.get("stop_reason")
             out_fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             n_cases += 1
             if rec["status"] == "ok":
