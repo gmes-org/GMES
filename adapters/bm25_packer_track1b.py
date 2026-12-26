@@ -17,7 +17,7 @@ def _tokens(text: str) -> list[str]:
     return [m.group(0).casefold() for m in _WORD_RE.finditer(text)]
 
 
-def _pack_diverse(turns: list[dict], docs: list[list[str]], query: str, max_bytes: int) -> list[dict]:
+def _pack_diverse(turns: list[dict], docs: list[list[str]], query: str, max_bytes: int, max_items: int = 0) -> list[dict]:
     q_terms = list(dict.fromkeys(_tokens(query)))
     n = len(turns)
     if n == 0 or not q_terms:
@@ -60,9 +60,9 @@ def _pack_diverse(turns: list[dict], docs: list[list[str]], query: str, max_byte
             chosen.append(idx)
             sess_counts[sess] += 1
             used_bytes += est
-            if used_bytes >= max_bytes:
+            if used_bytes >= max_bytes or (max_items > 0 and len(chosen) >= max_items):
                 break
-        if used_bytes >= max_bytes:
+        if used_bytes >= max_bytes or (max_items > 0 and len(chosen) >= max_items):
             break
 
     return [
@@ -74,6 +74,9 @@ def _pack_diverse(turns: list[dict], docs: list[list[str]], query: str, max_byte
 def main() -> int:
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
+    max_items = 0
+    if len(sys.argv) >= 3 and sys.argv[1] == "--max-items":
+        max_items = max(0, int(sys.argv[2]))
     turns: list[dict] = []
     docs: list[list[str]] = []
     for raw in sys.stdin:
@@ -86,14 +89,15 @@ def main() -> int:
             turns = list(msg["turns"])
             docs = [_tokens(str(t.get("text", ""))) for t in turns]
             ms = (time.perf_counter() - t0) * 1000.0
+            ver = f"gmes-bm25-packer-1b-top{max_items}-1.0" if max_items > 0 else "gmes-bm25-packer-1b-1.0"
             sys.stdout.write(json.dumps({
-                "ok": True, "version": "gmes-bm25-packer-1b-1.0", "ingest_ms": round(ms, 3),
+                "ok": True, "version": ver, "ingest_ms": round(ms, 3),
                 "ingest_llm_tokens": 0, "ingest_embedding_calls": 0, "ingest_usd": 0.0,
             }) + "\n")
             sys.stdout.flush()
         elif op == "query":
             t0 = time.perf_counter()
-            items = _pack_diverse(turns, docs, str(msg.get("question", "")), int(msg.get("max_bytes", 16000)))
+            items = _pack_diverse(turns, docs, str(msg.get("question", "")), int(msg.get("max_bytes", 16000)), max_items=max_items)
             ms = (time.perf_counter() - t0) * 1000.0
             sys.stdout.write(json.dumps({
                 "ok": True, "items": items, "search_ms": round(ms, 3),

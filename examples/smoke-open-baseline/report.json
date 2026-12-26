@@ -1,0 +1,92 @@
+{
+  "schema_version": "gmes.report.v1",
+  "protocol_version": "gmes-v1.0",
+  "cohort_id": "smoke-open-v1",
+  "track": "1B",
+  "n_assigned": 8,
+  "confirmatory": false,
+  "inter_rater": {
+    "graders": [
+      "OpenLabA:grader-a",
+      "OpenLabB:grader-b"
+    ],
+    "raw_agreement": 1.0,
+    "cohens_kappa": 1.0,
+    "disagreements": 0
+  },
+  "systems": [
+    {
+      "name": "bm25-diverse-1b",
+      "n_assigned": 8,
+      "itt_correct": 7,
+      "itt_accuracy": 0.875,
+      "wilson_ci_95": [
+        0.5291,
+        0.9776
+      ],
+      "equivalence_tier": 1,
+      "dispositions": {
+        "scored_correct": 5,
+        "scored_incorrect": 1,
+        "abstained_correct": 2,
+        "abstained_false_positive": 0,
+        "abstained_missed": 0,
+        "timeout": 0,
+        "transport_error": 0,
+        "truncated_max_tokens": 0,
+        "budget_violation": 0,
+        "tool_violation": 0,
+        "pending_grade": 0
+      },
+      "total_usd": 0.0,
+      "median_e2e_ms": 0.132,
+      "calibration_anchor_ms": 1.663
+    },
+    {
+      "name": "bm25-top1-1b",
+      "n_assigned": 8,
+      "itt_correct": 7,
+      "itt_accuracy": 0.875,
+      "wilson_ci_95": [
+        0.5291,
+        0.9776
+      ],
+      "equivalence_tier": 1,
+      "dispositions": {
+        "scored_correct": 5,
+        "scored_incorrect": 1,
+        "abstained_correct": 2,
+        "abstained_false_positive": 0,
+        "abstained_missed": 0,
+        "timeout": 0,
+        "transport_error": 0,
+        "truncated_max_tokens": 0,
+        "budget_violation": 0,
+        "tool_violation": 0,
+        "pending_grade": 0
+      },
+      "total_usd": 0.0,
+      "median_e2e_ms": 0.143,
+      "calibration_anchor_ms": 0.764
+    }
+  ],
+  "pairwise": [
+    {
+      "system_a": "bm25-diverse-1b",
+      "system_b": "bm25-top1-1b",
+      "n_paired": 8,
+      "both": 7,
+      "a_only": 0,
+      "b_only": 0,
+      "neither": 1,
+      "diff_pp": 0.0,
+      "newcombe_ci_95_pp": [
+        -31.58,
+        31.58
+      ],
+      "mcnemar_exact_p": 1.0,
+      "holm_adjusted_p": 1.0,
+      "significant_005": false
+    }
+  ]
+}

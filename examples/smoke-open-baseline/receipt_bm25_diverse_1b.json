@@ -1,0 +1,63 @@
+{
+  "schema_version": "gmes.receipt.v1",
+  "protocol_version": "gmes-v1.0",
+  "track": "1B",
+  "cohort_id": "smoke-open-v1",
+  "n_assigned": 8,
+  "dataset_sha256": "30d4c8de7114252648cf301df94f72ed787ef5442c2437f95754d8c65865dda6",
+  "manifest_sha256": "0f42ff59105e50bd3123a3322a55b350000a4f3a4852546c6aa6b73d270b68d2",
+  "runner_sha256": "83554fddc42f79bd783f2596b00851b9c01f4306c0dee8c582f3dba3440faa05",
+  "adapter_sha256": "3d85ff4427901500ef6c5b524cd0b6d25af9742796fbd8701e607c10d9acffcd",
+  "reader_profile_sha256": "23699f61b8d1bdb5af3165777e1dfb0692e792887f8b5523adc1e3c0a5b00119",
+  "system": {
+    "name": "bm25-diverse-1b",
+    "version": "gmes-bm25-packer-1b-1.0",
+    "extractor_tier": "zero_llm",
+    "ingest_llm": "none",
+    "embeddings": "none",
+    "reranker": "none",
+    "reproducible_command": "python adapters/bm25_packer_track1b.py",
+    "prior_exposure_declared": false
+  },
+  "hardware": {
+    "platform": "Windows",
+    "machine": "AMD64",
+    "python": "3.11.9",
+    "jobs": 1,
+    "calibration_anchor_ms": 1.663
+  },
+  "cost": {
+    "ingest_usd": 0.0,
+    "read_usd": 0.0,
+    "total_usd": 0.0,
+    "cost_metered": true,
+    "ingest_llm_tokens": 0,
+    "search_llm_tokens": 0,
+    "reader_prompt_tokens": 912,
+    "reader_output_tokens": 121
+  },
+  "latency": {
+    "median_ingest_ms": 0.029,
+    "median_search_ms": 0.103,
+    "median_e2e_ms": 0.132
+  },
+  "budget": {
+    "max_bytes": 16000,
+    "mean_context_bytes": 186,
+    "truncated_cases": 0,
+    "mean_tool_calls": 0
+  },
+  "dispositions": {
+    "scored_correct": 0,
+    "scored_incorrect": 0,
+    "abstained_correct": 0,
+    "abstained_false_positive": 0,
+    "abstained_missed": 0,
+    "timeout": 0,
+    "transport_error": 0,
+    "truncated_max_tokens": 0,
+    "budget_violation": 0,
+    "tool_violation": 0,
+    "pending_grade": 8
+  }
+}

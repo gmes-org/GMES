@@ -13,4 +13,4 @@ GMES decouples core verification mechanics from domain capability modules so par
    - Cross-session workflow skill transfer without verbatim transcript stuffing.
    - Mode-selective retention under heavy conversational noise and resistance to catastrophic forgetting.
 
-Each module will define a deterministic case generator, blinded rubric, and minimal schema extension without increasing the `<= 1,200` LOC core runner budget.
+Each module will define a deterministic case generator, blinded rubric, and minimal schema extension without increasing the `<= 2,000` LOC audited microkernel budget.

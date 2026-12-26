@@ -10,7 +10,7 @@ Official locked vector and raster brand assets for **GMES: General Memory Evalua
 
 ## Assets
 
-- `svg/`: 15 pure 2D vector masters (`gmes-wordmark`, `gmes-seal`, `gmes-seal-small`, and `gmes-lockup` across `blue`, `ink`, `white`, and `currentColor`).
+- `svg/`: 15 pure 2D vector masters (`gmes-wordmark`, `gmes-seal`, and `gmes-seal-small` in `blue`, `ink`, `white`, and `currentColor`, plus `gmes-lockup` in `blue`, `ink`, and `white`).
 - `png/`: 12 x 512px production renders plus 2 x 1024px square/circle-safe avatars (`gmes-avatar-blue-1024.png`, `gmes-avatar-ink-1024.png`).
 - `sheet.png`: Full `4080x2280` brand specification sheet.
 
