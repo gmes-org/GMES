@@ -1,8 +1,9 @@
 # GMES Governance Charter (Draft)
 
-**Canonical Home:** `https://gmes.dev`
+**Canonical Home:** `https://gmes.dev`  
+**GitHub Organization:** `https://github.com/gmes-org` (`gmes-org/gmes` core spec & runner, `gmes-org/gmes-web` web portal, `gmes-org/brain` steering workspace)
 
-GMES (General Memory Evaluation Standard) is designed to operate as a **vendor-neutral, multi-lab specification**. While Milestone 1 is incubated in a private drafting repository, no single company or memory vendor owns the standard once ratified.
+GMES (General Memory Evaluation Standard) is designed to operate as a **vendor-neutral, multi-lab specification**. While Milestone 1 is incubated privately under the neutral `gmes-org` GitHub organization, no single company or memory vendor owns the standard once ratified.
 
 ---
 

@@ -11,7 +11,7 @@
 **An open, architecture-agnostic black-box verification protocol and minimal auditable reference runner for AI memory systems.**
 
 - **Release Stage:** `v1.0 Incubation Preview (Milestone 1+)` *(Track 1A/1B end-to-end, deterministic Track 2 probe driver, sealed blind grading, and statistical engine ready; interactive Track 2 reader-driven tool loop scheduled for Milestone 2)*
-- **Reserved Specification Home:** [https://gmes.dev](https://gmes.dev) *(pre-launch incubation draft; public website and neutral transfer pending multi-lab co-design alignment)*
+- **Canonical Home:** [https://gmes.dev](https://gmes.dev) | **GitHub Organization:** [`gmes-org`](https://github.com/gmes-org) (`gmes-org/gmes` spec & runner, `gmes-org/gmes-web` web portal, `gmes-org/brain` steering workspace; private pre-launch pending multi-lab co-design alignment)
 - **Protocol Version:** `gmes-v1.0` (Draft RFC-0001 v0.2)
 - **License:** Apache-2.0
 - **Audited Microkernel Budget:** `<= 2,000` total lines of pure Python 3.10+ standard library inside `gmes/` (AST-verified zero third-party runtime dependencies, enforced in CI)
@@ -124,4 +124,4 @@ python -m gmes read --run runs/run_bm25 --cohort runs/phase1.jsonl --backend ope
 
 ## Contributing & Governance
 
-GMES is designed for equal, respectful co-maintenance across independent memory research teams. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`GOVERNANCE.md`](GOVERNANCE.md) for RFC procedures, adapter contracts, and verification requirements.
+GMES is designed for equal, respectful co-maintenance across independent memory research teams under the neutral [`gmes-org`](https://github.com/gmes-org) GitHub organization (`gmes-org/gmes`, `gmes-org/gmes-web`, and `gmes-org/brain`). See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`GOVERNANCE.md`](GOVERNANCE.md) for RFC procedures, adapter contracts, and verification requirements.

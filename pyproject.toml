@@ -13,6 +13,8 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://gmes.dev"
+Repository = "https://github.com/gmes-org/gmes"
+Issues = "https://github.com/gmes-org/gmes/issues"
 
 [project.scripts]
 gmes = "gmes.cli:main"
