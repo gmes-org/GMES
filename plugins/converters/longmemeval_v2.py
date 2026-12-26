@@ -16,7 +16,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from gmes import PROTOCOL_VERSION, sha256_bytes, sha256_json, stream_sha256, write_json
 from gmes.cohort import is_abstention_row, load_exclusion_sources, parse_iso_date, select_cohort
-from plugins.converters._dates import resolve_causal_query_date
+from plugins.converters._dates import normalize_utc_iso, resolve_causal_query_date
 
 _VALID_ROLES = frozenset({"user", "assistant", "system", "tool"})
 
@@ -72,14 +72,14 @@ def _extract_trajectory_turns(row: dict[str, Any]) -> tuple[list[dict[str, Any]]
         alias = f"s{i:03d}"
         if sid in ans_sids:
             gold_sessions.append(alias)
-        sess_iso = parse_iso_date(str(date_raw))
+        sess_iso = normalize_utc_iso(str(date_raw), parser=parse_iso_date)
         for j, msg in enumerate(msgs):
             if not isinstance(msg, dict):
                 continue
             raw_role = str(msg.get("role") or ("tool" if ("tool_output" in msg or "tool_name" in msg) else "user")).lower()
             role = raw_role if raw_role in _VALID_ROLES else "user"
             t_raw = str(msg.get("date") or msg.get("timestamp") or date_raw or "")
-            t_iso = parse_iso_date(t_raw) if t_raw else sess_iso
+            t_iso = normalize_utc_iso(t_raw, parser=parse_iso_date) if t_raw else sess_iso
             turns.append({
                 "turn_id": f"{alias}t{j:03d}",
                 "session": alias,

@@ -17,7 +17,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from gmes import PROTOCOL_VERSION, sha256_bytes, sha256_json, stream_sha256, write_json
 from gmes.cohort import is_abstention_row, load_exclusion_sources, parse_iso_date
-from plugins.converters._dates import max_turn_datetime, resolve_causal_query_date
+from plugins.converters._dates import max_turn_datetime, normalize_utc_iso, resolve_causal_query_date
 
 _VALID_ROLES = frozenset({"user", "assistant", "system", "tool"})
 _DECODE_CHUNK = 65536
@@ -143,7 +143,7 @@ def _extract_beam_turns(rec: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
             else:
                 continue
             sid_map[orig_sid] = alias
-            sess_iso = parse_iso_date(raw_dt)
+            sess_iso = normalize_utc_iso(raw_dt, parser=parse_iso_date)
             for j, msg in enumerate(msgs):
                 if not isinstance(msg, dict):
                     continue
@@ -153,7 +153,7 @@ def _extract_beam_turns(rec: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
                 turns.append({
                     "turn_id": f"{alias}t{j:03d}",
                     "session": alias,
-                    "date": parse_iso_date(t_raw) if t_raw else sess_iso,
+                    "date": normalize_utc_iso(t_raw, parser=parse_iso_date) if t_raw else sess_iso,
                     "date_raw": t_raw or raw_dt,
                     "role": role,
                     "text": str(msg.get("content", msg.get("text", ""))),
@@ -178,7 +178,7 @@ def _extract_beam_turns(rec: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
             turns.append({
                 "turn_id": f"{alias}t{j:03d}",
                 "session": alias,
-                "date": parse_iso_date(t_raw),
+                "date": normalize_utc_iso(t_raw, parser=parse_iso_date),
                 "date_raw": t_raw,
                 "role": role,
                 "text": str(msg.get("content", msg.get("text", ""))),

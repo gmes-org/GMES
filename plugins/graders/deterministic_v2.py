@@ -26,9 +26,9 @@ _NUM_BASE = r"(?<![A-Za-z0-9_])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][
 _FENCE_RE = re.compile(r"```([A-Za-z0-9_-]*)\s*(.*?)\s*```", re.S)
 _BOXED_RE = re.compile(r"\\boxed\s*\{")
 _TEX_WRAPPER_RE = re.compile(r"\\(?:text|mathrm|mathbf|textbf|texttt|textit|operatorname)\s*\{")
-_TEX_SPACE_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\[,;:]")
+_TEX_SPACE_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)(?:\\[,;: ]|\\q?quad(?![A-Za-z]))")
 _TEX_THIN_NEG_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\!")
-_TEX_ESC_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\([{}%$])")
+_TEX_ESC_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\([{}%$_&#])")
 
 
 def _is_escaped(text: str, idx: int) -> bool:
@@ -40,22 +40,27 @@ def _is_escaped(text: str, idx: int) -> bool:
     return (bs % 2) == 1
 
 
-def _extract_balanced_braces(text: str, open_idx: int) -> tuple[str, int] | None:
-    if open_idx >= len(text) or text[open_idx] != "{":
-        return None
-    depth = 0
-    for idx in range(open_idx, len(text)):
-        ch = text[idx]
-        if ch == "{" and not _is_escaped(text, idx):
-            depth += 1
-        elif ch == "}" and not _is_escaped(text, idx):
-            depth -= 1
-            if depth == 0:
-                return text[open_idx + 1 : idx], idx + 1
-    return None
+def _build_brace_map(text: str) -> dict[int, int]:
+    """Map every unescaped '{' index to its matching unescaped '}' index in a single O(N) pass."""
+    pairs: dict[int, int] = {}
+    stack: list[int] = []
+    bs = 0
+    for idx, ch in enumerate(text):
+        if ch == "\\":
+            bs += 1
+            continue
+        escaped = (bs % 2) == 1
+        bs = 0
+        if not escaped:
+            if ch == "{":
+                stack.append(idx)
+            elif ch == "}" and stack:
+                pairs[stack.pop()] = idx
+    return pairs
 
 
 def _extract_last_boxed(text: str) -> str | None:
+    pairs = _build_brace_map(text)
     last: str | None = None
     pos = 0
     while pos < len(text):
@@ -65,17 +70,21 @@ def _extract_last_boxed(text: str) -> str | None:
         if _is_escaped(text, m.start()):
             pos = m.start() + 1
             continue
-        res = _extract_balanced_braces(text, m.end() - 1)
-        if res is None:
+        close_idx = pairs.get(m.end() - 1)
+        if close_idx is None:
+            last = None
             pos = m.end()
             continue
-        last, pos = res
+        last = text[m.end() : close_idx]
+        pos = close_idx + 1
     return last
 
 
 def _unwrap_tex_commands(expr: str) -> str:
-    cur = expr
+    cur = _TEX_SPACE_RE.sub(r"\1 ", expr)
+    cur = _TEX_THIN_NEG_RE.sub(r"\1", cur)
     for _ in range(16):
+        pairs = _build_brace_map(cur)
         out: list[str] = []
         pos = 0
         changed = False
@@ -88,15 +97,14 @@ def _unwrap_tex_commands(expr: str) -> str:
                 out.append(cur[pos : m.start() + 1])
                 pos = m.start() + 1
                 continue
-            res = _extract_balanced_braces(cur, m.end() - 1)
-            if res is None:
+            close_idx = pairs.get(m.end() - 1)
+            if close_idx is None:
                 out.append(cur[pos : m.end()])
                 pos = m.end()
                 continue
-            inner, end_pos = res
             out.append(cur[pos : m.start()])
-            out.append(inner)
-            pos = end_pos
+            out.append(cur[m.end() : close_idx])
+            pos = close_idx + 1
             changed = True
         cur = "".join(out)
         if not changed:
@@ -118,10 +126,11 @@ def unwrap_boxed(text: str) -> str:
         m = _BOXED_RE.match(cur)
         if m is None:
             break
-        res = _extract_balanced_braces(cur, m.end() - 1)
-        if res is None or res[1] != len(cur):
+        pairs = _build_brace_map(cur)
+        close_idx = pairs.get(m.end() - 1)
+        if close_idx is None or close_idx + 1 != len(cur):
             break
-        cur = res[0].strip()
+        cur = cur[m.end() : close_idx].strip()
     return _unwrap_tex_commands(cur)
 
 
@@ -232,10 +241,11 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
             return False
         unit = str(spec.get("unit") or "").strip()
         if unit:
-            unit_re = re.compile(rf"(?:(?<=\d)|(?<![A-Za-z0-9_])){re.escape(unit)}(?![A-Za-z0-9_])", re.I)
+            right_b = r"(?![A-Za-z0-9_])" if (unit[-1].isalnum() or unit[-1] == "_") else r"(?:(?=\d)|(?![A-Za-z0-9_]))"
+            unit_re = re.compile(rf"(?:(?<=\d)|(?<![A-Za-z0-9_])){re.escape(unit)}{right_b}", re.I)
             if not unit_re.search(candidate):
                 return False
-            num_pat = re.compile(rf"{_NUM_BASE}(?=(?:\s*{re.escape(unit)})?(?![A-Za-z0-9_]))", re.I)
+            num_pat = re.compile(rf"{_NUM_BASE}(?=(?:\s*{re.escape(unit)})?{right_b})", re.I)
         else:
             num_pat = re.compile(rf"{_NUM_BASE}(?![A-Za-z0-9_])")
         nums = [float(m.group(0).replace(",", "")) for m in num_pat.finditer(candidate)]

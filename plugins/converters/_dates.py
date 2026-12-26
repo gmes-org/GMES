@@ -7,17 +7,27 @@ import re
 from typing import Any, Callable, Sequence
 
 _ISO_DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_FRAC_RE = re.compile(r"(\.\d+)(?=(?:[+-]\d{2}:?\d{2}|[Zz])?$)")
+_NO_COLON_TZ_RE = re.compile(r"([+-])(\d{2})(\d{2})$")
 
 
 def parse_utc_datetime(iso_str: str) -> datetime:
-    """Parse a canonical ISO-8601 timestamp into a timezone-aware UTC datetime (Python 3.10+ safe)."""
+    """Parse an ISO-8601 timestamp into a timezone-aware UTC datetime (Python 3.10+ safe)."""
     text = (iso_str or "").strip()
     if not text:
         raise ValueError("Empty timestamp string")
+    text = _FRAC_RE.sub(lambda m: "." + m.group(1)[1:7].ljust(6, "0"), text)
     if text.endswith(("Z", "z")):
         text = text[:-1] + "+00:00"
+    else:
+        text = _NO_COLON_TZ_RE.sub(r"\1\2:\3", text)
     dt = datetime.fromisoformat(text)
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def normalize_utc_iso(raw: str, *, parser: Callable[[str], str]) -> str:
+    """Parse raw timestamp with `parser` and canonicalize to UTC ISO-8601 (YYYY-MM-DDTHH:MM:SSZ)."""
+    return format_utc_iso(parse_utc_datetime(parser(raw)))
 
 
 def format_utc_iso(dt: datetime) -> str:
