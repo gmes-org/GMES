@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Blind-safe deterministic exact-match and state-verification grader plugin for GMES v1.0 / LongMemEval-V2."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from gmes import sha256_bytes, write_json
+from gmes.readers import is_abstention_text
+
+_ARTICLES_RE = re.compile(r"\b(?:a|an|the)\b", re.I)
+_PUNCT_RE = re.compile(r"[^\w\s.\-]", re.UNICODE)
+_WS_RE = re.compile(r"\s+")
+_NUM_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.S | re.I)
+
+
+def normalize_text(text: str) -> str:
+    s = _PUNCT_RE.sub(" ", (text or "").strip().casefold())
+    s = _ARTICLES_RE.sub(" ", s)
+    return _WS_RE.sub(" ", s).strip()
+
+
+def _extract_json_value(text: str) -> Any:
+    raw = (text or "").strip()
+    if m := _FENCE_RE.search(raw):
+        raw = m.group(1).strip()
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        pass
+    decoder = json.JSONDecoder()
+    for idx, ch in enumerate(raw):
+        if ch in "{[":
+            try:
+                val, _ = decoder.raw_decode(raw, idx)
+                return val
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
+def _state_matches(actual: Any, expected: Any, *, tolerance: float = 1e-6) -> bool:
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict):
+            return False
+        for k, v in expected.items():
+            if k not in actual or not _state_matches(actual[k], v, tolerance=tolerance):
+                return False
+        return True
+    if isinstance(expected, list):
+        if not isinstance(actual, list) or len(actual) != len(expected):
+            return False
+        return all(_state_matches(a, e, tolerance=tolerance) for a, e in zip(actual, expected))
+    if isinstance(expected, bool):
+        return type(actual) is bool and actual is expected
+    if isinstance(expected, (int, float)) and not isinstance(expected, bool):
+        if isinstance(actual, bool) or not isinstance(actual, (int, float)):
+            return False
+        return math.isclose(float(actual), float(expected), rel_tol=0.0, abs_tol=tolerance)
+    if isinstance(expected, str):
+        return isinstance(actual, str) and normalize_text(actual) == normalize_text(expected)
+    return actual == expected
+
+
+def _parse_reference_spec(reference: str, override: dict[str, Any] | None = None) -> dict[str, Any]:
+    if isinstance(override, dict) and override.get("mode"):
+        return override
+    text = (reference or "").strip()
+    if text.startswith("{") or text.startswith("["):
+        try:
+            obj = json.loads(text)
+            if isinstance(obj, dict) and obj.get("mode") in ("exact", "numeric", "json_state", "set_match", "regex"):
+                return obj
+            if isinstance(obj, (dict, list)):
+                return {"mode": "json_state", "expected": obj}
+        except json.JSONDecodeError:
+            pass
+    return {"mode": "exact", "expected": text}
+
+
+def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override: dict[str, Any] | None = None) -> bool:
+    """Deterministically verify one blinded candidate answer against reference/state spec."""
+    if not isinstance(answer, str) or not answer.strip():
+        return False
+    if is_abstention:
+        return is_abstention_text(answer)
+    if is_abstention_text(answer):
+        return False
+
+    spec = _parse_reference_spec(reference, rule_override)
+    mode = str(spec.get("mode") or "exact")
+
+    if mode == "json_state":
+        parsed = _extract_json_value(answer)
+        if parsed is None:
+            return False
+        tol = float(spec.get("tolerance", 1e-6))
+        return _state_matches(parsed, spec.get("expected"), tolerance=tol)
+
+    if mode == "numeric":
+        expected = float(spec["expected"])
+        tol = float(spec.get("tolerance", 1e-6))
+        if not (math.isfinite(expected) and math.isfinite(tol) and tol >= 0):
+            return False
+        unit = str(spec.get("unit") or "").strip().casefold()
+        if unit and unit not in answer.casefold():
+            return False
+        nums = [float(m.group(0).replace(",", "")) for m in _NUM_RE.finditer(answer)]
+        if not nums:
+            return False
+        if spec.get("match_last"):
+            return math.isclose(nums[-1], expected, rel_tol=0.0, abs_tol=tol)
+        return len(nums) == 1 and math.isclose(nums[0], expected, rel_tol=0.0, abs_tol=tol)
+
+    if mode == "set_match":
+        exp_items = spec.get("expected")
+        if not isinstance(exp_items, list) or not exp_items:
+            return False
+        want = {normalize_text(str(x)) for x in exp_items if normalize_text(str(x))}
+        parsed = _extract_json_value(answer)
+        if isinstance(parsed, list):
+            got_raw = [str(x) for x in parsed]
+        else:
+            got_raw = re.split(r"[,;\n]+|\band\b", answer, flags=re.I)
+        got = {normalize_text(x) for x in got_raw if normalize_text(x)}
+        return got == want
+
+    if mode == "regex":
+        pattern = str(spec.get("pattern") or spec.get("expected") or "")
+        flags = 0 if spec.get("case_sensitive") else re.I
+        return bool(pattern) and bool(re.search(pattern, answer, flags))
+
+    # Default: exact normalized string match (with optional aliases)
+    want_set = {normalize_text(str(spec.get("expected", "")))}
+    for alias in spec.get("aliases") or []:
+        want_set.add(normalize_text(str(alias)))
+    want_set.discard("")
+    return normalize_text(answer) in want_set
+
+
+def grade_packet(
+    packet_path: Path,
+    out_path: Path,
+    *,
+    grader_id: str = "deterministic-v2",
+    grader_lab: str = "PluginGrader",
+    rules_path: Path | None = None,
+) -> dict[str, Any]:
+    """Read ONLY blind_packet.json (never key.private.json) and emit a schema-valid gmes.verdict.v1 file."""
+    raw = packet_path.read_bytes()
+    p_sha = sha256_bytes(raw)
+    packet = json.loads(raw.decode("utf-8"))
+    if packet.get("schema_version") != "gmes.blind_packet.v1":
+        raise ValueError("Input file is not a valid gmes.blind_packet.v1 packet")
+
+    rules: dict[str, dict[str, Any]] = {}
+    if rules_path is not None:
+        loaded = json.loads(rules_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            rules = {str(k): v for k, v in loaded.items() if isinstance(v, dict)}
+
+    verdict_rows = []
+    for item in packet["items"]:
+        iid = item["item_id"]
+        override = rules.get(iid)
+        scores = {
+            lab: grade_answer(item["answers"].get(lab), item["reference"], bool(item["is_abstention"]), override)
+            for lab in packet["labels"]
+        }
+        verdict_rows.append({"item_id": iid, "scores": scores})
+
+    verdict = {
+        "schema_version": "gmes.verdict.v1",
+        "packet_sha256": p_sha,
+        "grader_id": grader_id,
+        "grader_lab": grader_lab,
+        "grader_kind": "deterministic_plugin",
+        "independent_no_trace_exposure": True,
+        "verdicts": verdict_rows,
+    }
+    write_json(out_path, verdict)
+    return verdict
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Deterministic blind-safe grader plugin for GMES v1.0 / LongMemEval-V2")
+    p.add_argument("--packet", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--rules", type=Path, default=None)
+    p.add_argument("--grader-id", default="deterministic-v2")
+    p.add_argument("--grader-lab", default="PluginGrader")
+    a = p.parse_args(argv)
+    v = grade_packet(a.packet, a.out, grader_id=a.grader_id, grader_lab=a.grader_lab, rules_path=a.rules)
+    print(json.dumps({"grader_id": v["grader_id"], "grader_kind": v["grader_kind"], "items": len(v["verdicts"])}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

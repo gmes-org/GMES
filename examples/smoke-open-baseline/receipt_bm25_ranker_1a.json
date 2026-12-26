@@ -6,7 +6,7 @@
   "n_assigned": 8,
   "dataset_sha256": "30d4c8de7114252648cf301df94f72ed787ef5442c2437f95754d8c65865dda6",
   "manifest_sha256": "179da5be1e20a32c5e6602e87ee05250e3f925138c7d7509c273c89a41c01cf0",
-  "runner_sha256": "81ae6fa2938203504711335033710048b0f6ceda5e395c8438e8ed841558e93f",
+  "runner_sha256": "d7a888d89b9a8dcce897c87545beac07ffe460f712a2cc1a18ad77672adb25ce",
   "adapter_sha256": "b0c57df7c77ec3ec7a84f9c6f8d6477f2c9500d161eb201f3459179f54e6b400",
   "reader_profile_sha256": "23699f61b8d1bdb5af3165777e1dfb0692e792887f8b5523adc1e3c0a5b00119",
   "system": {
@@ -24,7 +24,7 @@
     "machine": "AMD64",
     "python": "3.11.9",
     "jobs": 1,
-    "calibration_anchor_ms": 1.726
+    "calibration_anchor_ms": 0.77
   },
   "cost": {
     "ingest_usd": 0.0,
@@ -37,9 +37,9 @@
     "reader_output_tokens": 121
   },
   "latency": {
-    "median_ingest_ms": 0.031,
-    "median_search_ms": 0.115,
-    "median_e2e_ms": 0.145
+    "median_ingest_ms": 0.028,
+    "median_search_ms": 0.104,
+    "median_e2e_ms": 0.135
   },
   "budget": {
     "max_bytes": 16000,

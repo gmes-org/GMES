@@ -1,0 +1,241 @@
+"""Tests for Milestone 2 PR C: Phase 2 converters (LoCoMo, LongMemEval-V2, BEAM) and deterministic grader plugin."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+import unittest
+
+from gmes.blinding import create_blind_packet
+from gmes.cli import main as cli_main
+from gmes.readers import read_run
+from gmes.runner import run_cohort
+from gmes.stats import build_report
+from gmes.validate import validate_receipt_obj
+from plugins.converters.beam import convert_beam
+from plugins.converters.locomo import convert_locomo, parse_locomo_date
+from plugins.converters.longmemeval_v2 import convert_longmemeval_v2
+from plugins.graders.deterministic_v2 import grade_answer, grade_packet
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURES = REPO / "tests" / "fixtures"
+CASE_ID_RE = re.compile(r"^case_[0-9a-f]{8,24}$")
+SESS_RE = re.compile(r"^s[0-9]{3,}$")
+TURN_RE = re.compile(r"^s[0-9]{3,}t[0-9]{3,}$")
+VALID_ROLES = {"user", "assistant", "system", "tool"}
+
+
+def _assert_valid_envelope(tc: unittest.TestCase, env: dict) -> None:
+    """Validate strict conformance with schemas/case_envelope.schema.json (additionalProperties: false)."""
+    tc.assertEqual(env.get("schema_version"), "gmes.envelope.v1")
+    tc.assertTrue(set(env) <= {"schema_version", "case_id", "cohort_id", "question", "query_date", "query_date_raw", "turns"})
+    tc.assertRegex(env["case_id"], CASE_ID_RE)
+    tc.assertTrue(2 <= len(env["cohort_id"]) <= 64)
+    tc.assertTrue(len(env["question"]) >= 1 and len(env["query_date"]) >= 10)
+    tc.assertTrue(isinstance(env["turns"], list) and len(env["turns"]) >= 1)
+    for t in env["turns"]:
+        tc.assertTrue(set(t) <= {"turn_id", "session", "date", "date_raw", "role", "text"})
+        tc.assertRegex(t["turn_id"], TURN_RE)
+        tc.assertRegex(t["session"], SESS_RE)
+        tc.assertIn(t["role"], VALID_ROLES)
+        tc.assertIsInstance(t["text"], str)
+
+
+class TestPhase2Plugins(unittest.TestCase):
+    def test_locomo_converter_cli_and_schema(self) -> None:
+        self.assertEqual(parse_locomo_date("1:56 pm on 8 May, 2023"), "2023-05-08T13:56:00Z")
+        self.assertEqual(parse_locomo_date("12:05 am on 1 Jan, 2024"), "2024-01-01T00:05:00Z")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "locomo.jsonl"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main([
+                    "convert", "--suite", "locomo",
+                    "--source", str(FIXTURES / "locomo_sample.json"),
+                    "--cohort", "locomo-smoke-v1", "--out", str(out),
+                ])
+            self.assertEqual(rc, 0)
+
+            envs = [json.loads(ln) for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(envs), 3)
+            for env in envs:
+                _assert_valid_envelope(self, env)
+                # Numeric ordering: session_1 -> s000, session_2 -> s001, session_10 -> s002
+                sess_seq = []
+                for t in env["turns"]:
+                    if not sess_seq or sess_seq[-1] != t["session"]:
+                        sess_seq.append(t["session"])
+                self.assertEqual(sess_seq, ["s000", "s001", "s002"])
+                self.assertIn("ceramic bowl", env["turns"][1]["text"])
+
+            raw_jsonl = out.read_text(encoding="utf-8")
+            self.assertNotIn("D2:1", raw_jsonl)
+            self.assertNotIn("adversarial_answer", raw_jsonl)
+            self.assertNotIn("Japan", raw_jsonl)
+
+            golds = json.loads(out.with_suffix(".gold.private.json").read_text(encoding="utf-8"))
+            abs_golds = [g for g in golds if g["is_abstention"]]
+            self.assertEqual(len(abs_golds), 1)
+            self.assertEqual(abs_golds[0]["category"], "adversarial")
+            self.assertIn("Unknown", abs_golds[0]["reference"])
+
+            # Verify converted LoCoMo cohort executes cleanly through gmes run + read
+            rcpt = run_cohort(out, f"{sys.executable} {REPO / 'adapters' / 'bm25_packer_track1b.py'}", root / "run_locomo", track="1B", system_name="bm25-locomo")
+            self.assertEqual(validate_receipt_obj(rcpt, "locomo-rcpt"), [])
+            self.assertEqual(rcpt["dispositions"]["pending_grade"], 3)
+
+            # Verify multi-lab exclusion works on LoCoMo converter
+            excl = root / "ex.txt"
+            excl.write_text(f"{golds[0]['source_question_id']}\n", encoding="utf-8")
+            m2 = convert_locomo(FIXTURES / "locomo_sample.json", root / "locomo2.jsonl", cohort_id="locomo-smoke-v1", exclude_paths=[excl])
+            self.assertEqual(m2["n_assigned"], 2)
+            self.assertEqual(m2["exclusions_count"], 1)
+
+    def test_longmemeval_v2_converter_and_deterministic_grader_plugin_e2e(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "lmev2.jsonl"
+            rc = cli_main([
+                "convert", "--suite", "longmemeval-v2",
+                "--source", str(FIXTURES / "longmemeval_v2_sample.jsonl"),
+                "--cohort", "lmev2-smoke-v1", "--out", str(out),
+            ])
+            self.assertEqual(rc, 0)
+
+            envs = [json.loads(ln) for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(envs), 3)
+            all_roles = set()
+            for env in envs:
+                _assert_valid_envelope(self, env)
+                all_roles.update(t["role"] for t in env["turns"])
+            self.assertEqual(all_roles, VALID_ROLES)
+            self.assertNotIn("verification", out.read_text(encoding="utf-8"))
+
+            manifest = json.loads(out.with_suffix(".manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["suite_converter"], "longmemeval-v2")
+            self.assertGreater(manifest["turn_role_counts"]["tool"], 0)
+            self.assertGreater(manifest["turn_role_counts"]["system"], 0)
+
+            # Run two adapters, blind, then grade via gmes grade --grader-plugin
+            gold = out.with_suffix(".gold.private.json")
+            run_cohort(out, f"{sys.executable} {REPO / 'adapters' / 'bm25_packer_track1b.py'}", root / "r1", track="1B", system_name="sys-a")
+            run_cohort(out, f"{sys.executable} {REPO / 'adapters' / 'bm25_packer_track1b.py'} --max-items 1", root / "r2", track="1B", system_name="sys-b")
+            read_run(root / "r1", out, root / "rd1", backend="mock")
+            read_run(root / "r2", out, root / "rd2", backend="mock")
+            blind_dir = root / "blind"
+            create_blind_packet([root / "rd1", root / "rd2"], out, gold, blind_dir)
+
+            # Reject path traversal grader_id fail-closed
+            with self.assertRaisesRegex(ValueError, "Unsafe grader_id"):
+                cli_main(["grade", "--blind", str(blind_dir), "--grader-plugin", str(REPO / "plugins" / "graders" / "deterministic_v2.py"), "--grader-id", "../evil"])
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_g = cli_main([
+                    "grade", "--blind", str(blind_dir),
+                    "--grader-plugin", str(REPO / "plugins" / "graders" / "deterministic_v2.py"),
+                    "--grader-id", "det-v2", "--grader-lab", "AutomatedV2",
+                ])
+            self.assertEqual(rc_g, 0)
+            verdict = json.loads((blind_dir / "verdict_det-v2.json").read_text(encoding="utf-8"))
+            self.assertEqual(verdict["grader_kind"], "deterministic_plugin")
+            self.assertTrue(verdict["independent_no_trace_exposure"])
+            rep = build_report(blind_dir / "graded.json", root / "report")
+            self.assertFalse(rep["confirmatory"])
+            self.assertEqual(len(rep["systems"]), 2)
+
+    def test_deterministic_grader_all_modes(self) -> None:
+        # 1. json_state mode
+        state_ref = json.dumps({"mode": "json_state", "expected": {"status": "healthy", "replicas": 3}})
+        self.assertTrue(grade_answer('```json\n{"status": "Healthy", "replicas": 3, "extra": true}\n```', state_ref, False))
+        self.assertFalse(grade_answer('{"status": "degraded", "replicas": 3}', state_ref, False))
+        self.assertFalse(grade_answer('{"status": "healthy"}', state_ref, False))
+
+        # 2. numeric mode (unit, tolerance, shotgun-guess rejection)
+        num_ref = json.dumps({"mode": "numeric", "expected": 42.5, "tolerance": 0.1, "unit": "ms"})
+        self.assertTrue(grade_answer("Measured latency is 42.52 ms.", num_ref, False))
+        self.assertFalse(grade_answer("Measured latency is 42.5 seconds.", num_ref, False))
+        self.assertFalse(grade_answer("Could be 10 ms, 42.5 ms, or 99 ms.", num_ref, False))
+
+        # 3. set_match mode
+        set_ref = json.dumps({"mode": "set_match", "expected": ["Seattle", "Portland"]})
+        self.assertTrue(grade_answer("Portland and Seattle", set_ref, False))
+        self.assertFalse(grade_answer("Portland, Seattle, and Austin", set_ref, False))
+
+        # 4. regex and exact + aliases
+        self.assertTrue(grade_answer("Ticket #ABC-402 resolved", json.dumps({"mode": "regex", "pattern": r"ABC-\d{3}"}), False))
+        self.assertTrue(grade_answer("The bright purple!", json.dumps({"mode": "exact", "expected": "bright purple", "aliases": ["violet"]}), False))
+        self.assertTrue(grade_answer("violet", json.dumps({"mode": "exact", "expected": "bright purple", "aliases": ["violet"]}), False))
+
+        # 5. binary abstention symmetry
+        self.assertTrue(grade_answer("Unknown", "Unknown (never mentioned)", True))
+        self.assertFalse(grade_answer("Tokyo", "Unknown (never mentioned)", True))
+        self.assertFalse(grade_answer("Unknown", "Seattle", False))
+
+    def test_beam_streaming_converter_array_jsonl_dir_and_track2_streaming(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Streaming JSON array via gmes convert --suite beam
+            out_arr = root / "beam_arr.jsonl"
+            rc = cli_main([
+                "convert", "--suite", "beam",
+                "--source", str(FIXTURES / "beam_sample.json"),
+                "--cohort", "beam-arr-v1", "--out", str(out_arr),
+            ])
+            self.assertEqual(rc, 0)
+            envs = [json.loads(ln) for ln in out_arr.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(envs), 2)
+            for env in envs:
+                _assert_valid_envelope(self, env)
+
+            # 2. Streaming JSONL with >1,000 sessions (verifying unbounded s1000t000 regex & streaming run)
+            big_jsonl = root / "beam_1005.jsonl"
+            big_rec = {
+                "chat_id": "beam_10m_sim",
+                "sessions": [
+                    {"session_id": f"sess_{i}", "date": "2024-01-01T00:00:00Z", "turns": [{"role": "user", "text": f"Log entry {i} for signal alpha{i}."}]}
+                    for i in range(1005)
+                ],
+                "question_id": "beam_big_q1",
+                "question": "What signal appeared in log entry 1004?",
+                "answer": "alpha1004",
+                "answer_session_ids": ["sess_1004"],
+            }
+            big_jsonl.write_text(json.dumps(big_rec) + "\n", encoding="utf-8", newline="\n")
+            out_big = root / "beam_big_out.jsonl"
+            m_big = convert_beam(big_jsonl, out_big, cohort_id="beam-10m-sim-v1")
+            self.assertEqual(m_big["max_turns_per_case"], 1005)
+            self.assertEqual(m_big["recommended_ingest_batch_size"], 250)
+            big_env = json.loads(out_big.read_text(encoding="utf-8").splitlines()[0])
+            _assert_valid_envelope(self, big_env)
+            self.assertEqual(big_env["turns"][-1]["session"], "s1004")
+            self.assertEqual(big_env["turns"][-1]["turn_id"], "s1004t000")
+
+            # Run converted BEAM cohort directly through Track 2 interactive + streaming ingest_batch!
+            rcpt_beam = run_cohort(
+                out_big, f"{sys.executable} {REPO / 'adapters' / 'mock_active_track2.py'}", root / "run_beam_t2",
+                track="2", system_name="beam-t2-stream", ingest_batch_size=250, reader_backend="mock",
+            )
+            self.assertEqual(validate_receipt_obj(rcpt_beam, "beam-rcpt"), [])
+            self.assertEqual(rcpt_beam["dispositions"]["pending_grade"], 1)
+            beam_out = json.loads((root / "run_beam_t2" / "outputs.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(beam_out["ingest_batches"], 5)  # ceil(1005 / 250)
+
+            # 3. Directory of single-object JSON files
+            dir_src = root / "beam_dir"
+            dir_src.mkdir()
+            (dir_src / "part_01.json").write_text(json.dumps(json.loads((FIXTURES / "beam_sample.json").read_text(encoding="utf-8"))[0]), encoding="utf-8")
+            m_dir = convert_beam(dir_src, root / "beam_dir_out.jsonl", cohort_id="beam-dir-v1", n=2, abs_quota=1)
+            self.assertEqual(m_dir["n_assigned"], 2)
+            self.assertEqual(m_dir["abs_quota"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,7 +11,7 @@ PROTOCOL_VERSION = "gmes-v1.0"
 CORE_LOC_LIMIT = 2000
 TRACKS = ("1A", "1B", "2")
 EXTRACTOR_TIERS = ("zero_llm", "standard_pinned_llm", "native_custom_llm")
-GRADER_KINDS = ("human", "cross_model_panel", "ai_assisted_human")
+GRADER_KINDS = ("human", "cross_model_panel", "ai_assisted_human", "deterministic_plugin")
 DISPOSITIONS = (
     "scored_correct",
     "scored_incorrect",

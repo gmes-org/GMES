@@ -52,3 +52,8 @@ jobs:
           python -m gmes grade --blind tmp/blind --verdicts tmp/v1.json tmp/v2.json --commits tmp/c1.json tmp/c2.json
           python -m gmes stats --graded tmp/blind/graded.json --out tmp/report
           test -f tmp/report/report.json && test -f tmp/report/report.md
+          python -m gmes convert --suite locomo --source tests/fixtures/locomo_sample.json --cohort ci-locomo --out tmp/ci_locomo.jsonl
+          python -m gmes convert --suite longmemeval-v2 --source tests/fixtures/longmemeval_v2_sample.jsonl --cohort ci-lmev2 --out tmp/ci_lmev2.jsonl
+          python -m gmes convert --suite beam --source tests/fixtures/beam_sample.json --cohort ci-beam --out tmp/ci_beam.jsonl
+          python -m gmes grade --blind tmp/blind --grader-plugin plugins/graders/deterministic_v2.py --grader-id ci-det --grader-lab CIPlugin --out tmp/ci_det_graded.json
+          test -f tmp/ci_det_graded.json

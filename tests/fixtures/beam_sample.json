@@ -1,0 +1,42 @@
+[
+  {
+    "chat_id": "beam_1m_001",
+    "chat_history": [
+      {
+        "session_id": "beam_s0",
+        "date": "2024-01-05T08:00:00Z",
+        "turns": [
+          {"role": "user", "text": "We named our satellite telemetry pipeline Aurora."},
+          {"role": "assistant", "text": "Noted: Aurora handles satellite telemetry."}
+        ]
+      },
+      {
+        "session_id": "beam_s1",
+        "date": "2024-03-12T14:20:00Z",
+        "turns": [
+          {"role": "user", "text": "Aurora switched its ground station to Tromso in March."},
+          {"role": "assistant", "text": "Updated ground station to Tromso."}
+        ]
+      }
+    ],
+    "probing_questions": [
+      {
+        "question_id": "beam_q_01",
+        "question": "Which ground station did Aurora switch to in March?",
+        "answer": "Tromso",
+        "ability": "knowledge-update",
+        "question_date": "2024-04-01T10:00:00Z",
+        "answer_session_ids": ["beam_s1"]
+      },
+      {
+        "question_id": "beam_q_02_abs",
+        "question": "What launch vehicle serial number carried Aurora?",
+        "answer": "Unknown (never mentioned)",
+        "ability": "abstention",
+        "question_date": "2024-04-01T10:00:00Z",
+        "is_abstention": true,
+        "answer_session_ids": []
+      }
+    ]
+  }
+]
