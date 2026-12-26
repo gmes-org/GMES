@@ -425,6 +425,21 @@ class TestStreamingAndTrack2Loop(unittest.TestCase):
             )
             self.assertFalse(any(k.startswith("_") for k in direct_rec))
 
+    def test_track2_prompt_explicitly_prohibits_native_host_tools(self) -> None:
+        from gmes.readers import TRACK2_PROMPT_VERSION, build_track2_prompt
+
+        self.assertEqual(TRACK2_PROMPT_VERSION, "gmes-v1-track2.1")
+        env = {"question": "What color was the bike?", "query_date": "2025-02-10T00:00:00Z"}
+        tools = [{"name": "search", "read_only": True, "description": "Search indexed memory"}]
+        p_turn1 = build_track2_prompt(env, tools, "", turn=1, max_turns=4, calls_used=0, max_calls=6, bytes_used=0, max_bytes=24000)
+        self.assertIn("DO NOT invoke any built-in, host, CLI, workspace", p_turn1)
+        self.assertIn("automatic violation", p_turn1)
+        self.assertIn("plain-text JSON", p_turn1)
+        self.assertIn("no native tool calls", p_turn1)
+        p_final = build_track2_prompt(env, tools, "[obs]", turn=4, max_turns=4, calls_used=2, max_calls=6, bytes_used=100, max_bytes=24000)
+        self.assertIn("Final turn: tool calls are exhausted", p_final)
+        self.assertIn("plain-text JSON", p_final)
+
 
 if __name__ == "__main__":
     unittest.main()

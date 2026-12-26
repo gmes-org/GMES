@@ -17,10 +17,11 @@ from gmes.readers import read_run
 from gmes.runner import run_cohort
 from gmes.stats import build_report
 from gmes.validate import validate_receipt_obj
+from plugins.converters._dates import parse_utc_datetime
 from plugins.converters.beam import convert_beam
 from plugins.converters.locomo import convert_locomo, parse_locomo_date
 from plugins.converters.longmemeval_v2 import convert_longmemeval_v2
-from plugins.graders.deterministic_v2 import grade_answer, grade_packet
+from plugins.graders.deterministic_v2 import grade_answer, grade_packet, unwrap_boxed
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures"
@@ -317,6 +318,199 @@ class TestPhase2Plugins(unittest.TestCase):
             self.assertFalse(grade_answer("42.5", json.dumps({"mode": "numeric"}), False))
             self.assertFalse(grade_answer('{"x": 1}', json.dumps({"mode": "json_state", "expected": {"x": 1}, "tolerance": -1}), False))
             self.assertFalse(grade_answer("hello", json.dumps({"mode": "regex", "pattern": "[unclosed"}), False))
+
+    def test_deterministic_grader_boxed_unwrapping_all_modes(self) -> None:
+        # Direct unwrap_boxed unit checks: simple, nested braces, TeX text macros, multi-boxed, unclosed, unboxed
+        self.assertEqual(unwrap_boxed(r"\boxed{42}"), "42")
+        self.assertEqual(unwrap_boxed(r"Final answer: $\boxed{\text{foo, bar}}$."), "foo, bar")
+        self.assertEqual(unwrap_boxed(r"\boxed{\textbf{\text{Cobalt blue}}}"), "Cobalt blue")
+        self.assertEqual(unwrap_boxed(r"\boxed{\boxed{42}}"), "42")
+        self.assertEqual(unwrap_boxed(r"Draft \boxed{10}, corrected to \boxed{42}."), "42")
+        self.assertEqual(unwrap_boxed(r"\boxed{42.5\,\mathrm{ms}}"), "42.5 ms")
+        self.assertEqual(unwrap_boxed(r"Incomplete \boxed{42"), r"Incomplete \boxed{42")
+        self.assertEqual(unwrap_boxed(r"Escaped \\boxed{42}"), r"Escaped \\boxed{42}")
+        self.assertEqual(unwrap_boxed("Plain unboxed 42"), "Plain unboxed 42")
+
+        # 1. exact mode: simple, nested \text, aliases, and unboxed
+        exact_spec = json.dumps({"mode": "exact", "expected": "foo, bar", "aliases": ["baz"]})
+        self.assertTrue(grade_answer(r"Therefore \boxed{\text{foo, bar}}.", exact_spec, False))
+        self.assertTrue(grade_answer(r"\boxed{Option A}", "Option A", False))
+        self.assertTrue(grade_answer("foo, bar", exact_spec, False))
+        self.assertFalse(grade_answer(r"\boxed{}", "Option A", False))
+
+        # 2. numeric mode: chain-of-thought reasoning with final boxed numeric & unit, plus shotgun rejection inside box
+        num_spec = json.dumps({"mode": "numeric", "expected": 42.5, "tolerance": 0.1, "unit": "ms"})
+        self.assertTrue(grade_answer(r"Initially 80 ms, after cache it dropped to \boxed{42.5\text{ ms}}.", num_spec, False))
+        self.assertTrue(grade_answer(r"Final latency: $\boxed{42.5\,\mathrm{ms}}$", num_spec, False))
+        self.assertTrue(grade_answer(r"\boxed{42}", json.dumps({"mode": "numeric", "expected": 42}), False))
+        self.assertFalse(grade_answer(r"\boxed{10 ms, 42.5 ms, or 99 ms}", num_spec, False))
+        self.assertFalse(grade_answer(r"\boxed{42.5 seconds}", num_spec, False))
+
+        # 3. set_match mode: nested \text{...} and boxed JSON list
+        set_spec = json.dumps({"mode": "set_match", "expected": ["foo", "bar"]})
+        self.assertTrue(grade_answer(r"Items are \boxed{\text{foo, bar}}.", set_spec, False))
+        self.assertTrue(grade_answer(r"\boxed{\text{bar} \text{ and } \text{foo}}", set_spec, False))
+        self.assertTrue(grade_answer(r'\boxed{["bar", "foo"]}', set_spec, False))
+        self.assertFalse(grade_answer(r"\boxed{\text{foo, bar, baz}}", set_spec, False))
+
+        # 4. json_state mode: raw nested braces and LaTeX-escaped braces inside \boxed{...}
+        state_spec = json.dumps({"mode": "json_state", "expected": {"status": "healthy", "replicas": 3}})
+        self.assertTrue(grade_answer(r'Prior {"status":"degraded","replicas":2}. Final: \boxed{{"status": "healthy", "replicas": 3}}', state_spec, False))
+        self.assertTrue(grade_answer(r'\boxed{\{"status": "healthy", "replicas": 3\}}', state_spec, False))
+        self.assertFalse(grade_answer(r'\boxed{{"status": "degraded", "replicas": 3}}', state_spec, False))
+
+        # 5. regex mode: anchored pattern matches unwrapped boxed answer; wrong boxed answer rejected despite prose mention
+        rx_spec = json.dumps({"mode": "regex", "pattern": r"^ABC-\d{3}$"})
+        self.assertTrue(grade_answer(r"Resolved ticket: \boxed{ABC-402}", rx_spec, False))
+        self.assertFalse(grade_answer(r"Saw ABC-402 earlier, final \boxed{XYZ-999}", json.dumps({"mode": "regex", "pattern": r"ABC-\d{3}"}), False))
+
+        # 6. _abs symmetry with boxed answers
+        self.assertTrue(grade_answer(r"Checked all logs. \boxed{Unknown}", "Unknown (never mentioned)", True))
+        self.assertTrue(grade_answer(r"\boxed{\text{Unknown}}", "Unknown (never mentioned)", True))
+        self.assertFalse(grade_answer(r"I do not know, guessing \boxed{Tokyo}", "Unknown (never mentioned)", True))
+        self.assertFalse(grade_answer(r"After review: \boxed{Unknown}", "Beagle", False))
+        self.assertTrue(grade_answer(r"Not mentioned in s000, found in s001: \boxed{Beagle}", "Beagle", False))
+
+    def test_phase2_converters_causal_timestamp_invariant(self) -> None:
+        """All three Phase 2 converters guarantee query_date >= max(turn.date) and fail closed on causal leaks."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1. Verify default fixtures across all three converters satisfy query_date >= max(turn.date)
+            loc_out = root / "loc_fix.jsonl"
+            v2_out = root / "v2_fix.jsonl"
+            beam_out = root / "beam_fix.jsonl"
+            convert_locomo(FIXTURES / "locomo_sample.json", loc_out, cohort_id="causal-loc-v1")
+            convert_longmemeval_v2(FIXTURES / "longmemeval_v2_sample.jsonl", v2_out, cohort_id="causal-v2-v1")
+            convert_beam(FIXTURES / "beam_sample.json", beam_out, cohort_id="causal-beam-v1")
+
+            for out_path in (loc_out, v2_out, beam_out):
+                envs = [json.loads(ln) for ln in out_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                self.assertGreater(len(envs), 0)
+                for env in envs:
+                    q_dt = parse_utc_datetime(env["query_date"])
+                    max_t_dt = max(parse_utc_datetime(t["date"]) for t in env["turns"])
+                    self.assertGreaterEqual(q_dt, max_t_dt, msg=f"{out_path.name} {env['case_id']} violated causality")
+
+            # 2. Out-of-order session dates + missing question_date: never emit query_date < max(turn.date) or 1970-01-01
+            loc_ooo = json.loads((FIXTURES / "locomo_sample.json").read_text(encoding="utf-8"))
+            loc_ooo[0]["conversation"]["session_2_date_time"] = "9:15 am on 20 July, 2023"  # later than session_10 (14 June)
+            loc_ooo_path = root / "loc_ooo.json"
+            loc_ooo_path.write_text(json.dumps(loc_ooo), encoding="utf-8")
+            loc_ooo_out = root / "loc_ooo.jsonl"
+            convert_locomo(loc_ooo_path, loc_ooo_out, cohort_id="causal-loc-ooo")
+            for env in (json.loads(ln) for ln in loc_ooo_out.read_text(encoding="utf-8").splitlines() if ln.strip()):
+                self.assertGreaterEqual(parse_utc_datetime(env["query_date"]), max(parse_utc_datetime(t["date"]) for t in env["turns"]))
+                self.assertTrue(env["query_date"].startswith("2023-07-21"))
+
+            v2_nodate = [json.loads(ln) for ln in (FIXTURES / "longmemeval_v2_sample.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+            v2_nodate[0].pop("question_date", None)
+            v2_nodate_path = root / "v2_nodate.jsonl"
+            v2_nodate_path.write_text("\n".join(json.dumps(r) for r in v2_nodate) + "\n", encoding="utf-8")
+            v2_nodate_out = root / "v2_nodate_out.jsonl"
+            convert_longmemeval_v2(v2_nodate_path, v2_nodate_out, cohort_id="causal-v2-nodate")
+            for env in (json.loads(ln) for ln in v2_nodate_out.read_text(encoding="utf-8").splitlines() if ln.strip()):
+                self.assertFalse(env["query_date"].startswith("1970-01-01"))
+                self.assertGreaterEqual(parse_utc_datetime(env["query_date"]), max(parse_utc_datetime(t["date"]) for t in env["turns"]))
+
+            beam_ooo = json.loads((FIXTURES / "beam_sample.json").read_text(encoding="utf-8"))
+            beam_ooo[0]["chat_history"][0]["date"] = "2024-06-01T12:00:00Z"  # earlier index, later timestamp
+            for q in beam_ooo[0]["probing_questions"]:
+                q.pop("question_date", None)
+            beam_ooo_path = root / "beam_ooo.json"
+            beam_ooo_path.write_text(json.dumps(beam_ooo), encoding="utf-8")
+            beam_ooo_out = root / "beam_ooo_out.jsonl"
+            convert_beam(beam_ooo_path, beam_ooo_out, cohort_id="causal-beam-ooo")
+            for env in (json.loads(ln) for ln in beam_ooo_out.read_text(encoding="utf-8").splitlines() if ln.strip()):
+                self.assertEqual(env["query_date"], "2024-06-01T12:00:00Z")
+                self.assertGreaterEqual(parse_utc_datetime(env["query_date"]), max(parse_utc_datetime(t["date"]) for t in env["turns"]))
+
+            # 3. Same-day date-only question_date aligns cleanly to max(turn.date) on that day
+            v2_same_day = [json.loads((FIXTURES / "longmemeval_v2_sample.jsonl").read_text(encoding="utf-8").splitlines()[0])]
+            v2_same_day[0]["question_date"] = "2025-02-08"
+            v2_sd_path = root / "v2_sd.jsonl"
+            v2_sd_path.write_text(json.dumps(v2_same_day[0]) + "\n", encoding="utf-8")
+            v2_sd_out = root / "v2_sd_out.jsonl"
+            convert_longmemeval_v2(v2_sd_path, v2_sd_out, cohort_id="causal-v2-sd")
+            sd_env = json.loads(v2_sd_out.read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(sd_env["query_date"], "2025-02-08T15:30:00Z")
+
+            # 4. Explicit causal leak (question_date < max(turn.date)) fails closed across all three converters
+            loc_bad = json.loads((FIXTURES / "locomo_sample.json").read_text(encoding="utf-8"))
+            loc_bad[0]["qa"][0]["question_date"] = "1:00 pm on 1 May, 2023"
+            loc_bad_path = root / "loc_bad.json"
+            loc_bad_path.write_text(json.dumps(loc_bad), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "causal timestamp violation"):
+                convert_locomo(loc_bad_path, root / "loc_bad.jsonl", cohort_id="causal-loc-bad")
+
+            v2_bad = [json.loads((FIXTURES / "longmemeval_v2_sample.jsonl").read_text(encoding="utf-8").splitlines()[0])]
+            v2_bad[0]["question_date"] = "2025-02-05T00:00:00Z"
+            v2_bad_path = root / "v2_bad.jsonl"
+            v2_bad_path.write_text(json.dumps(v2_bad[0]) + "\n", encoding="utf-8")
+            v2_bad_out = root / "v2_bad_out.jsonl"
+            with self.assertRaisesRegex(ValueError, "causal timestamp violation"):
+                convert_longmemeval_v2(v2_bad_path, v2_bad_out, cohort_id="causal-v2-bad")
+            self.assertFalse(v2_bad_out.exists())
+
+            beam_bad = json.loads((FIXTURES / "beam_sample.json").read_text(encoding="utf-8"))
+            beam_bad[0]["probing_questions"][0]["question_date"] = "2024-02-01T00:00:00Z"
+            beam_bad_path = root / "beam_bad.json"
+            beam_bad_path.write_text(json.dumps(beam_bad), encoding="utf-8")
+            beam_bad_out = root / "beam_bad_out.jsonl"
+            with self.assertRaisesRegex(ValueError, "causal timestamp violation"):
+                convert_beam(beam_bad_path, beam_bad_out, cohort_id="causal-beam-bad")
+            self.assertFalse(beam_bad_out.exists())
+
+    def test_pr10_qa_regressions_p1_p2(self) -> None:
+        import time
+        from plugins.graders.deterministic_v2 import _unwrap_tex_commands
+
+        # P1-1: O(N) brace pairing stays fast on repeated unclosed \boxed{ and \text{ tags
+        t0 = time.perf_counter()
+        self.assertEqual(unwrap_boxed(r"\boxed{" * 4000), r"\boxed{" * 4000)
+        self.assertEqual(_unwrap_tex_commands(r"\text{" * 4000), r"\text{" * 4000)
+        self.assertEqual(unwrap_boxed(r"\boxed{" + r"\text{x}" * 2000 + "}"), "x" * 2000)
+        self.assertLess(time.perf_counter() - t0, 1.0)
+
+        # P1-2: TeX escapes (\_, \&, \#, \ , \quad, \qquad) handled cleanly across exact, json_state, numeric, regex
+        self.assertTrue(grade_answer(r"\boxed{\text{billing\_api}}", "billing_api", False))
+        self.assertTrue(grade_answer(r"\boxed{\text{R\&D}}", "R&D", False))
+        self.assertTrue(grade_answer(r'\boxed{\{"service": "billing\_api"\}}', json.dumps({"mode": "json_state", "expected": {"service": "billing_api"}}), False))
+        self.assertTrue(grade_answer(r"\boxed{42.5\quad\mathrm{ms}}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "ms"}), False))
+        self.assertTrue(grade_answer(r"\boxed{42.5\qquad\mathrm{ms}}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "ms"}), False))
+        self.assertTrue(grade_answer(r"\boxed{\#42}", json.dumps({"mode": "regex", "pattern": r"^#42$"}), False))
+        self.assertTrue(grade_answer(r"\boxed{42.5\ \mathrm{ms}}", json.dumps({"mode": "regex", "pattern": r"^42\.5 ms$"}), False))
+
+        # P1-3 & P1-A: Prefix/symbol units ($, %) work in numeric mode without backtracking mid-number before k/M suffixes
+        self.assertTrue(grade_answer(r"\boxed{\$42.50}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "$"}), False))
+        self.assertTrue(grade_answer(r"\boxed{98.5\%}", json.dumps({"mode": "numeric", "expected": 98.5, "unit": "%"}), False))
+        self.assertFalse(grade_answer(r"\boxed{42.50}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "$"}), False))
+        self.assertFalse(grade_answer("$425k", json.dumps({"mode": "numeric", "expected": 42, "unit": "$"}), False))
+        self.assertFalse(grade_answer("$425M", json.dumps({"mode": "numeric", "expected": 42, "unit": "$"}), False))
+        self.assertFalse(grade_answer("$42.50k", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "$"}), False))
+        self.assertFalse(grade_answer(r"\boxed{params 42.5}", json.dumps({"mode": "numeric", "expected": 42.5, "unit": "ms"}), False))
+
+        # P2-1: Truncated unclosed trailing \boxed{ does not silently inherit an earlier discarded box
+        self.assertEqual(unwrap_boxed(r"Draft \boxed{42}, wait no, final is \boxed{99"), r"Draft \boxed{42}, wait no, final is \boxed{99")
+        self.assertFalse(grade_answer(r"Draft \boxed{42}, wait no, final is \boxed{99", json.dumps({"mode": "numeric", "expected": 42}), False))
+
+        # P2-2: Excluding a corrupt-timestamp LoCoMo row allows clean conversion of remaining rows
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            loc_bad = json.loads((FIXTURES / "locomo_sample.json").read_text(encoding="utf-8"))
+            loc_bad[0]["qa"][0]["question_date"] = "1:00 pm on 1 May, 2023"
+            loc_bad_path = root / "loc_bad_excl.json"
+            loc_bad_path.write_text(json.dumps(loc_bad), encoding="utf-8")
+            excl = root / "ex_bad.txt"
+            excl.write_text("locomo_conv-01_q0000\n", encoding="utf-8")
+            m = convert_locomo(loc_bad_path, root / "loc_ok.jsonl", cohort_id="p22-loc-v1", exclude_paths=[excl])
+            self.assertEqual(m["n_assigned"], 2)
+
+        # P2-3: Python 3.10-safe fractional seconds (.5Z, nanoseconds) and +HHMM / -HHMM offsets
+        self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00.5Z").strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "2025-02-08T22:00:00.500000Z")
+        self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00.123456789Z").strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "2025-02-08T22:00:00.123456Z")
+        self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00+0200").strftime("%Y-%m-%dT%H:%M:%SZ"), "2025-02-08T20:00:00Z")
+        self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00.5-0530").strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "2025-02-09T03:30:00.500000Z")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from gmes import PROTOCOL_VERSION, sha256_bytes, sha256_json, stream_sha256, write_json
 from gmes.cohort import is_abstention_row, load_exclusion_sources, parse_iso_date
+from plugins.converters._dates import max_turn_datetime, normalize_utc_iso, resolve_causal_query_date
 
 _VALID_ROLES = frozenset({"user", "assistant", "system", "tool"})
 _DECODE_CHUNK = 65536
@@ -142,7 +143,7 @@ def _extract_beam_turns(rec: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
             else:
                 continue
             sid_map[orig_sid] = alias
-            sess_iso = parse_iso_date(raw_dt)
+            sess_iso = normalize_utc_iso(raw_dt, parser=parse_iso_date)
             for j, msg in enumerate(msgs):
                 if not isinstance(msg, dict):
                     continue
@@ -152,7 +153,7 @@ def _extract_beam_turns(rec: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
                 turns.append({
                     "turn_id": f"{alias}t{j:03d}",
                     "session": alias,
-                    "date": parse_iso_date(t_raw) if t_raw else sess_iso,
+                    "date": normalize_utc_iso(t_raw, parser=parse_iso_date) if t_raw else sess_iso,
                     "date_raw": t_raw or raw_dt,
                     "role": role,
                     "text": str(msg.get("content", msg.get("text", ""))),
@@ -177,7 +178,7 @@ def _extract_beam_turns(rec: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
             turns.append({
                 "turn_id": f"{alias}t{j:03d}",
                 "session": alias,
-                "date": parse_iso_date(t_raw),
+                "date": normalize_utc_iso(t_raw, parser=parse_iso_date),
                 "date_raw": t_raw,
                 "role": role,
                 "text": str(msg.get("content", msg.get("text", ""))),
@@ -245,81 +246,89 @@ def convert_beam(
     ans_written = abs_written = total_turns = max_turns_case = 0
     ans_limit = None if n is None else (n - abs_quota)
 
-    with out_jsonl.open("wb") as out_fh:
-        for rec_idx, rec in enumerate(_iter_beam_records(source_path)):
-            if n is not None and (ans_written + abs_written) >= n:
-                break
-            q_items = _expand_beam_questions(rec, rec_idx)
-            eligible_qs = []
-            for q in q_items:
-                qid = q["question_id"]
-                if qid in seen_qids:
-                    raise ValueError(f"Duplicate BEAM question_id: {qid}")
-                seen_qids.add(qid)
-                if qid in excluded:
-                    continue
-                if n is not None:
-                    if q["is_abstention"]:
-                        if abs_written >= abs_quota:
-                            continue
-                    elif ans_limit is not None and ans_written >= ans_limit:
+    try:
+        with out_jsonl.open("wb") as out_fh:
+            for rec_idx, rec in enumerate(_iter_beam_records(source_path)):
+                if n is not None and (ans_written + abs_written) >= n:
+                    break
+                q_items = _expand_beam_questions(rec, rec_idx)
+                eligible_qs = []
+                for q in q_items:
+                    qid = q["question_id"]
+                    if qid in seen_qids:
+                        raise ValueError(f"Duplicate BEAM question_id: {qid}")
+                    seen_qids.add(qid)
+                    if qid in excluded:
                         continue
-                eligible_qs.append(q)
-            if not eligible_qs:
-                continue
-
-            turns, sid_map = _extract_beam_turns(rec)
-            last_turn_date = turns[-1]["date"]
-            for q in eligible_qs:
-                if n is not None:
-                    if q["is_abstention"]:
-                        if abs_written >= abs_quota:
+                    if n is not None:
+                        if q["is_abstention"]:
+                            if abs_written >= abs_quota:
+                                continue
+                        elif ans_limit is not None and ans_written >= ans_limit:
                             continue
-                        abs_written += 1
-                    else:
-                        if ans_limit is not None and ans_written >= ans_limit:
-                            continue
-                        ans_written += 1
-                else:
-                    if q["is_abstention"]:
-                        abs_written += 1
-                    else:
-                        ans_written += 1
+                    eligible_qs.append(q)
+                if not eligible_qs:
+                    continue
 
-                qid = q["question_id"]
-                cid = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
-                q_raw = q["question_date"]
-                q_iso = parse_iso_date(q_raw) if q_raw else last_turn_date
-                env = {
-                    "schema_version": "gmes.envelope.v1",
-                    "case_id": cid,
-                    "cohort_id": cohort_id,
-                    "question": q["question"],
-                    "query_date": q_iso,
-                    "query_date_raw": q_raw or q_iso,
-                    "turns": turns,
-                }
-                raw_line = (json.dumps(env, ensure_ascii=False) + "\n").encode("utf-8")
-                out_fh.write(raw_line)
-                cohort_hasher.update(raw_line)
+                turns, sid_map = _extract_beam_turns(rec)
+                max_turn = max_turn_datetime(turns)
+                for q in eligible_qs:
+                    if n is not None:
+                        if q["is_abstention"]:
+                            if abs_written >= abs_quota:
+                                continue
+                            abs_written += 1
+                        else:
+                            if ans_limit is not None and ans_written >= ans_limit:
+                                continue
+                            ans_written += 1
+                    else:
+                        if q["is_abstention"]:
+                            abs_written += 1
+                        else:
+                            ans_written += 1
 
-                case_ids.append(cid)
-                cat_counter[q["question_type"]] += 1
-                total_turns += len(turns)
-                max_turns_case = max(max_turns_case, len(turns))
-                gold_sess = sorted({sid_map[s] for s in q["answer_session_ids"] if s in sid_map})
-                golds.append({
-                    "case_id": cid,
-                    "source_question_id": q["question_id"],
-                    "category": q["question_type"],
-                    "reference": q["answer"],
-                    "is_abstention": q["is_abstention"],
-                    "gold_sessions": gold_sess,
-                })
+                    qid = q["question_id"]
+                    cid = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
+                    q_iso, q_raw_out = resolve_causal_query_date(
+                        q["question_date"], turns, parser=parse_iso_date,
+                        default_offset_days=0, case_label=qid, max_turn=max_turn,
+                    )
+                    env = {
+                        "schema_version": "gmes.envelope.v1",
+                        "case_id": cid,
+                        "cohort_id": cohort_id,
+                        "question": q["question"],
+                        "query_date": q_iso,
+                        "query_date_raw": q_raw_out,
+                        "turns": turns,
+                    }
+                    raw_line = (json.dumps(env, ensure_ascii=False) + "\n").encode("utf-8")
+                    out_fh.write(raw_line)
+                    cohort_hasher.update(raw_line)
+
+                    case_ids.append(cid)
+                    cat_counter[q["question_type"]] += 1
+                    total_turns += len(turns)
+                    max_turns_case = max(max_turns_case, len(turns))
+                    gold_sess = sorted({sid_map[s] for s in q["answer_session_ids"] if s in sid_map})
+                    golds.append({
+                        "case_id": cid,
+                        "source_question_id": q["question_id"],
+                        "category": q["question_type"],
+                        "reference": q["answer"],
+                        "is_abstention": q["is_abstention"],
+                        "gold_sessions": gold_sess,
+                    })
+    except Exception:
+        out_jsonl.unlink(missing_ok=True)
+        raise
 
     if not case_ids:
+        out_jsonl.unlink(missing_ok=True)
         raise ValueError("Zero eligible BEAM cases written after exclusions")
     if abs_written < abs_quota or (n is not None and len(case_ids) < n):
+        out_jsonl.unlink(missing_ok=True)
         raise ValueError(f"Insufficient eligible BEAM rows (written={len(case_ids)}, target={n}, abs={abs_written}/{abs_quota})")
 
     write_json(out_jsonl.with_suffix(".gold.private.json"), golds, ensure_ascii=False)

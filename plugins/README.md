@@ -5,7 +5,7 @@ All benchmark converters and deterministic grader plugins live in **user-space**
 ## Dataset Converters (`plugins/converters/`)
 
 Every converter emits three GMES v1.0 files:
-1. `<out>.jsonl`: Schema-valid `gmes.envelope.v1` blind envelopes (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`, canonical UTC ISO-8601 timestamps, stripped source IDs and gold answers).
+1. `<out>.jsonl`: Schema-valid `gmes.envelope.v1` blind envelopes (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`, canonical UTC ISO-8601 timestamps with enforced `query_date >= max(turn.date)` causal ordering, stripped source IDs and gold answers).
 2. `<out>.gold.private.json`: Withheld ground-truth answers, `is_abstention` flags, and optional structured verification specs.
 3. `<out>.manifest.json`: Cryptographic public manifest (`dataset_sha256`, `exclusions_count`, `exclusions_sha256`, `exclusion_sources`, `category_counts`, `cohort_sha256`, `manifest_sha256`).
 
@@ -25,7 +25,7 @@ python -m gmes convert --suite beam --source data/beam_10m.jsonl --cohort beam10
 
 ## Deterministic Grader Plugins (`plugins/graders/`)
 
-- [`plugins/graders/deterministic_v2.py`](graders/deterministic_v2.py): Blind-safe deterministic grader supporting `exact`, `numeric` (with tolerance), `json_state` (deep state verification), `set_match`, `regex`, and binary `_abs` abstention verification. Operates strictly on `blind_packet.json` (never reads `key.private.json`) and emits a schema-valid `gmes.verdict.v1` file with `"grader_kind": "deterministic_plugin"`.
+- [`plugins/graders/deterministic_v2.py`](graders/deterministic_v2.py): Blind-safe deterministic grader supporting brace-balanced `\boxed{...}` (and nested `\text{...}` / `\mathrm{...}` / `\textbf{...}`) unwrapping before `exact`, `numeric` (with tolerance), `json_state` (deep state verification), `set_match`, `regex`, and binary `_abs` abstention verification. Operates strictly on `blind_packet.json` (never reads `key.private.json`) and emits a schema-valid `gmes.verdict.v1` file with `"grader_kind": "deterministic_plugin"`.
 
 ### Usage via `gmes grade --grader-plugin`
 

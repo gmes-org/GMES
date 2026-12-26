@@ -16,6 +16,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from gmes import PROTOCOL_VERSION, sha256_bytes, sha256_json, stream_sha256, write_json
 from gmes.cohort import is_abstention_row, load_exclusion_sources, parse_iso_date, select_cohort
+from plugins.converters._dates import normalize_utc_iso, resolve_causal_query_date
 
 _VALID_ROLES = frozenset({"user", "assistant", "system", "tool"})
 
@@ -71,14 +72,14 @@ def _extract_trajectory_turns(row: dict[str, Any]) -> tuple[list[dict[str, Any]]
         alias = f"s{i:03d}"
         if sid in ans_sids:
             gold_sessions.append(alias)
-        sess_iso = parse_iso_date(str(date_raw))
+        sess_iso = normalize_utc_iso(str(date_raw), parser=parse_iso_date)
         for j, msg in enumerate(msgs):
             if not isinstance(msg, dict):
                 continue
             raw_role = str(msg.get("role") or ("tool" if ("tool_output" in msg or "tool_name" in msg) else "user")).lower()
             role = raw_role if raw_role in _VALID_ROLES else "user"
             t_raw = str(msg.get("date") or msg.get("timestamp") or date_raw or "")
-            t_iso = parse_iso_date(t_raw) if t_raw else sess_iso
+            t_iso = normalize_utc_iso(t_raw, parser=parse_iso_date) if t_raw else sess_iso
             turns.append({
                 "turn_id": f"{alias}t{j:03d}",
                 "session": alias,
@@ -151,44 +152,50 @@ def convert_longmemeval_v2(
             raise ValueError(f"Insufficient eligible LongMemEval-V2 abstention rows for abs_quota={abs_quota}")
 
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    envelopes: list[dict[str, Any]] = []
     golds: list[dict[str, Any]] = []
     case_ids: list[str] = []
     cat_counter: Counter[str] = Counter()
     role_counter: Counter[str] = Counter()
 
+    for row in picked:
+        qid = str(row["question_id"])
+        cid = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
+        turns, gold_sessions = _extract_trajectory_turns(row)
+        for t in turns:
+            role_counter[t["role"]] += 1
+        q_raw = str(row.get("question_date") or row.get("query_date") or "")
+        q_iso, q_raw_out = resolve_causal_query_date(
+            q_raw, turns, parser=parse_iso_date, default_offset_days=0, case_label=qid,
+        )
+        envelopes.append({
+            "schema_version": "gmes.envelope.v1",
+            "case_id": cid,
+            "cohort_id": cohort_id,
+            "question": str(row["question"]),
+            "query_date": q_iso,
+            "query_date_raw": q_raw_out,
+            "turns": turns,
+        })
+        case_ids.append(cid)
+        cat = str(row.get("question_type") or row.get("category") or "agent-trajectory")
+        cat_counter[cat] += 1
+        ref_str, ver_spec = _format_reference(row)
+        gold_row: dict[str, Any] = {
+            "case_id": cid,
+            "source_question_id": qid,
+            "category": cat,
+            "reference": ref_str,
+            "is_abstention": is_abstention_row(row),
+            "gold_sessions": gold_sessions,
+        }
+        if ver_spec is not None:
+            gold_row["verification"] = ver_spec
+        golds.append(gold_row)
+
     with out_jsonl.open("w", encoding="utf-8", newline="\n") as fh:
-        for row in picked:
-            qid = str(row["question_id"])
-            cid = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
-            turns, gold_sessions = _extract_trajectory_turns(row)
-            for t in turns:
-                role_counter[t["role"]] += 1
-            q_raw = str(row.get("question_date") or row.get("query_date") or "")
-            env = {
-                "schema_version": "gmes.envelope.v1",
-                "case_id": cid,
-                "cohort_id": cohort_id,
-                "question": str(row["question"]),
-                "query_date": parse_iso_date(q_raw),
-                "query_date_raw": q_raw,
-                "turns": turns,
-            }
+        for env in envelopes:
             fh.write(json.dumps(env, ensure_ascii=False) + "\n")
-            case_ids.append(cid)
-            cat = str(row.get("question_type") or row.get("category") or "agent-trajectory")
-            cat_counter[cat] += 1
-            ref_str, ver_spec = _format_reference(row)
-            gold_row: dict[str, Any] = {
-                "case_id": cid,
-                "source_question_id": qid,
-                "category": cat,
-                "reference": ref_str,
-                "is_abstention": is_abstention_row(row),
-                "gold_sessions": gold_sessions,
-            }
-            if ver_spec is not None:
-                gold_row["verification"] = ver_spec
-            golds.append(gold_row)
 
     write_json(out_jsonl.with_suffix(".gold.private.json"), golds, ensure_ascii=False)
     n_abs = sum(1 for g in golds if g["is_abstention"])

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -18,6 +18,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from gmes import PROTOCOL_VERSION, sha256_bytes, sha256_json, stream_sha256, write_json
 from gmes.cohort import load_exclusion_sources, parse_iso_date, select_cohort
+from plugins.converters._dates import max_turn_datetime, normalize_utc_iso, resolve_causal_query_date
 
 _LOCOMO_DATE_RE = re.compile(
     r"(\d{1,2}):(\d{2})\s*(am|pm)\s+on\s+(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})",
@@ -50,12 +51,7 @@ def parse_locomo_date(raw: str) -> str:
     return parse_iso_date(text)
 
 
-def _next_day_iso(iso_date: str) -> str:
-    dt = datetime.fromisoformat(iso_date.replace("Z", "+00:00")) + timedelta(days=1)
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _extract_sessions(conv: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[int, str], str]:
+def _extract_sessions(conv: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[int, str], tuple[datetime, str]]:
     """Flatten numerically ordered LoCoMo sessions into blind canonical turns."""
     speaker_a = str(conv.get("speaker_a") or "").strip().casefold()
     numbered = sorted(
@@ -67,13 +63,11 @@ def _extract_sessions(conv: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[
 
     turns: list[dict[str, Any]] = []
     orig_to_alias: dict[int, str] = {}
-    last_iso = "1970-01-01T00:00:00Z"
     for idx, (snum, skey) in enumerate(numbered):
         alias = f"s{idx:03d}"
         orig_to_alias[snum] = alias
         raw_dt = str(conv.get(f"{skey}_date_time") or conv.get(f"{skey}_date") or "")
-        iso_dt = parse_locomo_date(raw_dt)
-        last_iso = iso_dt
+        iso_dt = normalize_utc_iso(raw_dt, parser=parse_locomo_date)
         for j, msg in enumerate(conv[skey]):
             if not isinstance(msg, dict):
                 continue
@@ -93,7 +87,7 @@ def _extract_sessions(conv: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[
             })
     if not turns:
         raise ValueError("LoCoMo conversation yielded zero turns")
-    return turns, orig_to_alias, last_iso
+    return turns, orig_to_alias, max_turn_datetime(turns)
 
 
 def convert_locomo(
@@ -123,7 +117,7 @@ def convert_locomo(
         conv = rec.get("conversation")
         if not isinstance(conv, dict):
             raise ValueError(f"Record {sample_id}: missing 'conversation' object")
-        turns, orig_to_alias, last_iso = _extract_sessions(conv)
+        turns, orig_to_alias, max_turn = _extract_sessions(conv)
         qas = rec.get("qa") or []
         if not isinstance(qas, list):
             raise ValueError(f"Record {sample_id}: 'qa' must be a list")
@@ -133,8 +127,7 @@ def convert_locomo(
             is_abs = bool(qa.get("is_abstention")) or cat_num == 5 or ("adversarial_answer" in qa and "answer" not in qa)
             cat_name = _CATEGORY_NAMES.get(cat_num, str(cat_raw or "default"))
             qid = str(qa.get("question_id") or f"locomo_{sample_id}_q{q_idx:04d}{'_abs' if is_abs else ''}")
-            q_raw = str(qa.get("question_date") or "")
-            q_iso = parse_locomo_date(q_raw) if q_raw else _next_day_iso(last_iso)
+            q_raw = str(qa.get("question_date") or qa.get("query_date") or "")
             gold_sess: set[str] = set()
             for ev in qa.get("evidence") or []:
                 if m := _EVIDENCE_SESS_RE.match(str(ev).strip()):
@@ -145,8 +138,8 @@ def convert_locomo(
                 "question_id": qid,
                 "question_type": cat_name,
                 "question": str(qa["question"]),
-                "query_date": q_iso,
-                "query_date_raw": q_raw or q_iso,
+                "query_date_raw": q_raw,
+                "max_turn": max_turn,
                 "reference": reference,
                 "is_abstention": is_abs,
                 "gold_sessions": sorted(gold_sess),
@@ -168,34 +161,41 @@ def convert_locomo(
         if sum(1 for r in picked if r["is_abstention"]) < abs_quota:
             raise ValueError(f"Insufficient eligible LoCoMo abstention rows for abs_quota={abs_quota}")
 
-    out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    envelopes: list[dict[str, Any]] = []
     golds: list[dict[str, Any]] = []
     case_ids: list[str] = []
     cat_counter: Counter[str] = Counter()
+    for row in picked:
+        qid = row["question_id"]
+        q_iso, q_raw_out = resolve_causal_query_date(
+            row["query_date_raw"], row["turns"], parser=parse_locomo_date,
+            default_offset_days=1, case_label=qid, max_turn=row["max_turn"],
+        )
+        cid = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
+        case_ids.append(cid)
+        cat_counter[row["question_type"]] += 1
+        envelopes.append({
+            "schema_version": "gmes.envelope.v1",
+            "case_id": cid,
+            "cohort_id": cohort_id,
+            "question": row["question"],
+            "query_date": q_iso,
+            "query_date_raw": q_raw_out,
+            "turns": row["turns"],
+        })
+        golds.append({
+            "case_id": cid,
+            "source_question_id": row["question_id"],
+            "category": row["question_type"],
+            "reference": row["reference"],
+            "is_abstention": row["is_abstention"],
+            "gold_sessions": row["gold_sessions"],
+        })
+
+    out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     with out_jsonl.open("w", encoding="utf-8", newline="\n") as fh:
-        for row in picked:
-            qid = row["question_id"]
-            cid = f"case_{sha256_bytes(f'{cohort_id}:{qid}'.encode('utf-8'))[:16]}"
-            case_ids.append(cid)
-            cat_counter[row["question_type"]] += 1
-            env = {
-                "schema_version": "gmes.envelope.v1",
-                "case_id": cid,
-                "cohort_id": cohort_id,
-                "question": row["question"],
-                "query_date": row["query_date"],
-                "query_date_raw": row["query_date_raw"],
-                "turns": row["turns"],
-            }
+        for env in envelopes:
             fh.write(json.dumps(env, ensure_ascii=False) + "\n")
-            golds.append({
-                "case_id": cid,
-                "source_question_id": row["question_id"],
-                "category": row["question_type"],
-                "reference": row["reference"],
-                "is_abstention": row["is_abstention"],
-                "gold_sessions": row["gold_sessions"],
-            })
 
     write_json(out_jsonl.with_suffix(".gold.private.json"), golds, ensure_ascii=False)
     n_abs = sum(1 for g in golds if g["is_abstention"])
