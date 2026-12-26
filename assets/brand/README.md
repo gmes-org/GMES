@@ -1,6 +1,6 @@
 # GMES Brand Identity Pack
 
-Official locked vector and raster brand assets for **GMES: General Memory Evaluation Standard** (`https://gmes.dev`).
+Official locked vector and raster brand assets for **GMES: General Memory Evaluation Standard** (`https://gmes.dev`, canonical source at `https://github.com/gmes-org/gmes`, shared across `gmes-org/gmes-web` and `gmes-org/brain`).
 
 ## Locked Palette
 
