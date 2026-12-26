@@ -2,6 +2,7 @@
 
 - **Version:** `gmes-v1.0` (Incubation Preview, Milestone 1+)
 - **Canonical Specification URI:** `https://gmes.dev/spec/v1`
+- **Canonical Repository:** `https://github.com/gmes-org/gmes` (neutral GitHub organization: `https://github.com/gmes-org`)
 - **Schema Namespace:** `https://gmes.dev/schemas/v1/`
 - **Audited Microkernel:** `gmes/` (Python 3.10+ stdlib only, CI-capped at `<= 2,000` total physical lines)
 

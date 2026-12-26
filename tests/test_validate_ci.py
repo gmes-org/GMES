@@ -14,11 +14,17 @@ class TestValidateCI(unittest.TestCase):
         self.assertTrue(ok, f"Repo validation failed: {errs}")
         self.assertLessEqual(info["core_loc"], CORE_LOC_LIMIT)
         wrong_domain = "gmes." + "org"
+        legacy_repo = "tacticodotsi/" + "gmes"
         for p in sorted(REPO.rglob("*")):
             if not p.is_file() or any(x in p.parts for x in (".git", "__pycache__", ".pytest_cache", "tmp")):
                 continue
             if p.suffix.lower() in (".md", ".json", ".yml", ".yaml", ".cff", ".py", ".toml", ".svg"):
-                self.assertNotIn(wrong_domain, p.read_text(encoding="utf-8", errors="ignore").lower(), f"Legacy domain in {p}")
+                lowered = p.read_text(encoding="utf-8", errors="ignore").lower()
+                self.assertNotIn(wrong_domain, lowered, f"Legacy domain in {p}")
+                self.assertNotIn(legacy_repo, lowered, f"Legacy repo slug in {p}")
+
+        self.assertIn("https://github.com/gmes-org/gmes", (REPO / "CITATION.cff").read_text(encoding="utf-8"))
+        self.assertIn("https://github.com/gmes-org/gmes", (REPO / "pyproject.toml").read_text(encoding="utf-8"))
 
         # Verify neutral sample receipts under examples/ pass receipt validation with zero local paths
         from gmes.validate import validate_receipt_obj

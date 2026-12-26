@@ -1,6 +1,6 @@
 # Contributing to GMES
 
-Thank you for contributing to **GMES (General Memory Evaluation Standard)** (`https://gmes.dev`).
+Thank you for contributing to **GMES (General Memory Evaluation Standard)** (`https://gmes.dev`, hosted at `https://github.com/gmes-org/gmes` alongside companion repositories `gmes-org/gmes-web` and `gmes-org/brain`).
 
 ## Core Principles
 
