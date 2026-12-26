@@ -13,6 +13,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> &middot;
   <a href="#three-evaluation-tracks">Three Tracks</a> &middot;
+  <a href="#supported-and-planned-benchmark-suites">Suites</a> &middot;
   <a href="#microkernel-and-user-space-architecture">Architecture</a> &middot;
   <a href="SPEC.md">Specification</a> &middot;
   <a href="#sample-output-preview">Sample Output</a> &middot;
@@ -53,6 +54,22 @@ GMES separates memory evaluation into three non-overlapping tracks defined norma
 | **Track 1A: Passive Turn Ranking** | Ordered list of up to `K` canonical source turn IDs (default `K = 10`), formatted identically by the kernel. | `<= 16,000` UTF-8 bytes, `0` reader tool calls. | Ready (`Milestone 1+`) |
 | **Track 1B: Passive Native Context** | Ordered list of system-assembled `items` (`text` plus optional `session`, `date`, `kind`) such as session packs, timelines, graph facts, summaries, or skills. | `<= 16,000` UTF-8 bytes inclusive of kernel headers, `0` reader tool calls. | Ready (`Milestone 1+`) |
 | **Track 2: Bounded Active Memory** | Multi-turn read-only memory tool calls (`list_tools` -> `tool_call`) over the same JSONL subprocess contract. | `<= 6` turns, `<= 12` tool calls, `<= 24,000` cumulative raw UTF-8 bytes. | Deterministic probe driver ready (`Milestone 1+`); interactive reader-driven multi-turn loop scheduled for `Milestone 2`. |
+
+---
+
+## Supported and Planned Benchmark Suites
+
+The blind case envelope (`gmes.envelope.v1` in [`schemas/case_envelope.schema.json`](schemas/case_envelope.schema.json)) is dataset-agnostic: unbounded positional IDs (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`) and four turn roles (`user`, `assistant`, `system`, `tool`) represent chat histories, long-horizon dialogs, agent tool traces, and 10M-token transcripts uniformly.
+
+| Benchmark Suite | Scale & Turn Roles | `gmes.envelope.v1` Schema | Reference Runner Support |
+| :--- | :--- | :--- | :--- |
+| **`LongMemEval-S`** | ~48 sessions (~115K tokens), `user`/`assistant`, `_abs` abstentions | Compatible | **Milestone 1+ Built-In** (`gmes prepare` + `gmes export`) |
+| **`LongMemEval-M`** | ~500 sessions (~1.2M tokens), `user`/`assistant`, `_abs` abstentions | Compatible | **Milestone 1+ Built-In** (`gmes export` accepts LongMemEval JSON directly) |
+| **`LoCoMo`** | Multi-session long-horizon dialogs, `user`/`assistant` | Compatible | **Phase 2 Converter** (user-space dataset converter to `gmes.envelope.v1`) |
+| **`LongMemEval-V2`** | Agent execution trajectories using `system` and `tool` roles | Compatible | **Phase 2 Converter** (user-space trajectory converter + Track 1B/2) |
+| **`BEAM` (1M to 10M)** | 1M- to 10M-token multi-session conversations | Compatible | **Phase 2 Converter + M2 Streaming Ingest** (`ingest_batch` / `ingest_done` for 10M scale) |
+
+See [`suites/phase1_core_lmes.json`](suites/phase1_core_lmes.json), [`suites/phase2_scale.md`](suites/phase2_scale.md), and [`suites/phase3_extensions.md`](suites/phase3_extensions.md) for the full modular roadmap.
 
 ---
 
