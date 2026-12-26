@@ -1,9 +1,4 @@
-"""Audited microkernel validator: <= 2,000 kernel LOC, stdlib-only AST, schemas, doc hygiene, submissions.
-
-Microkernel boundary:
-- `gmes/` is the audited stdlib microkernel subject to the `<= 2,000` LOC hard ceiling.
-- External `adapters/` and optional `plugins/` live in user-space outside the kernel LOC cap.
-"""
+"""Audited microkernel validator: <= 2,000 kernel LOC, stdlib-only AST, schemas, doc hygiene, submissions."""
 
 from __future__ import annotations
 
@@ -26,10 +21,7 @@ _STDLIB = frozenset(sys.stdlib_module_names) | {"gmes", "__future__"}
 def count_core_loc(repo_root: Path) -> tuple[int, dict[str, int]]:
     """Count total physical lines across the audited `gmes/` microkernel only."""
     pkg = repo_root / "gmes"
-    per_file = {
-        p.relative_to(pkg).as_posix(): len(p.read_text(encoding="utf-8").splitlines())
-        for p in sorted(pkg.rglob("*.py"))
-    }
+    per_file = {p.relative_to(pkg).as_posix(): len(p.read_text(encoding="utf-8").splitlines()) for p in sorted(pkg.rglob("*.py"))}
     return sum(per_file.values()), per_file
 
 
@@ -39,23 +31,19 @@ def check_core_stdlib_only(repo_root: Path) -> list[str]:
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.split(".")[0] not in _STDLIB:
-                        errs.append(f"{p.name}: forbidden third-party import '{alias.name}'")
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                if node.module.split(".")[0] not in _STDLIB:
-                    errs.append(f"{p.name}: forbidden third-party import '{node.module}'")
+                errs.extend(f"{p.name}: forbidden third-party import '{a.name}'" for a in node.names if a.name.split(".")[0] not in _STDLIB)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module and node.module.split(".")[0] not in _STDLIB:
+                errs.append(f"{p.name}: forbidden third-party import '{node.module}'")
     return errs
 
 
 def find_em_dashes(repo_root: Path) -> list[str]:
-    hits: list[str] = []
-    for p in sorted(repo_root.rglob("*")):
-        if not p.is_file() or p.suffix.lower() not in _EXTS or (_SKIP & set(p.relative_to(repo_root).parts)):
-            continue
-        if _EM_DASH in p.read_text(encoding="utf-8", errors="ignore"):
-            hits.append(str(p.relative_to(repo_root)))
-    return hits
+    return [
+        str(p.relative_to(repo_root))
+        for p in sorted(repo_root.rglob("*"))
+        if p.is_file() and p.suffix.lower() in _EXTS and not (_SKIP & set(p.relative_to(repo_root).parts))
+        and _EM_DASH in p.read_text(encoding="utf-8", errors="ignore")
+    ]
 
 
 def validate_schemas(repo_root: Path) -> list[str]:
@@ -92,8 +80,7 @@ def validate_receipt_obj(r: dict[str, Any], label: str = "receipt.json") -> list
     for key in ("dataset_sha256", "manifest_sha256", "runner_sha256", "adapter_sha256"):
         if not _HEX64_RE.match(str(r.get(key, ""))):
             errs.append(f"{label}: invalid sha256 in {key}")
-    rp = r.get("reader_profile_sha256")
-    if rp is not None and not _HEX64_RE.match(str(rp)):
+    if (rp := r.get("reader_profile_sha256")) is not None and not _HEX64_RE.match(str(rp)):
         errs.append(f"{label}: invalid reader_profile_sha256")
     req_nested = {
         "system": ("name", "version", "extractor_tier", "ingest_llm", "embeddings", "reproducible_command", "prior_exposure_declared"),
@@ -117,16 +104,14 @@ def validate_receipt_obj(r: dict[str, Any], label: str = "receipt.json") -> list
 
 
 def validate_submissions(repo_root: Path) -> list[str]:
-    errs: list[str] = []
-    sroot = repo_root / "submissions"
+    errs, sroot = [], repo_root / "submissions"
     if not sroot.is_dir():
         return errs
     folders = sorted({(p.parent.parent if p.parent.name == "verdict_commits" else p.parent) for p in sroot.rglob("*.json")})
     for folder in folders:
         rel = str(folder.relative_to(repo_root))
         missing = [req for req in ("entry.json", "receipt.json", "answers.json") if not (folder / req).is_file()]
-        for req in missing:
-            errs.append(f"{rel}: missing {req}")
+        errs.extend(f"{rel}: missing {req}" for req in missing)
         if missing:
             continue
         try:
@@ -154,8 +139,7 @@ def validate_repo(repo_root: Path) -> tuple[bool, list[str], dict[str, Any]]:
     if total_loc > CORE_LOC_LIMIT:
         errs.append(f"Core LOC budget exceeded: {total_loc} > {CORE_LOC_LIMIT}")
     errs.extend(check_core_stdlib_only(repo_root))
-    em_hits = find_em_dashes(repo_root)
-    if em_hits:
+    if em_hits := find_em_dashes(repo_root):
         errs.append(f"Em dashes (U+2014) found in: {', '.join(em_hits)}")
     errs.extend(validate_schemas(repo_root))
     errs.extend(validate_submissions(repo_root))

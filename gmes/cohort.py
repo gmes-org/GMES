@@ -1,15 +1,15 @@
-"""Deterministic cohort selection, prior-exposure union exclusion, and blind envelopes."""
+"""Deterministic cohort selection, multi-lab prior-exposure union, and blind envelopes."""
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
 from typing import Any, Iterable
 
-from . import PROTOCOL_VERSION, sha256_bytes, sha256_json, write_json
+from . import PROTOCOL_VERSION, sha256_bytes, sha256_json, stream_sha256, write_json
 
 _LME_DATE_RE = re.compile(r"(\d{4})/(\d{1,2})/(\d{1,2})(?:\s*\([^)]*\))?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?")
 
@@ -32,28 +32,54 @@ def parse_iso_date(raw: str) -> str:
         return text
 
 
-def load_exclusions(paths: Iterable[Path]) -> set[str]:
-    """Return the union of all prior-exposure IDs declared across participating labs."""
-    excluded: set[str] = set()
+def _clean_ids(items: list[Any], label: str) -> list[str]:
+    if any(not isinstance(x, str) for x in items):
+        raise ValueError(f"{label}: exclusion IDs must be strings")
+    return [s for x in items if (s := x.strip())]
+
+
+def load_exclusion_sources(paths: Iterable[Path]) -> tuple[set[str], list[dict[str, Any]]]:
+    """Load and merge multi-lab prior-exposure lists into an order-invariant union + audit trail."""
+    union_ids, raw_sources = set(), []
     for path in paths:
-        raw = path.read_text(encoding="utf-8").strip()
-        if not raw:
-            continue
+        raw_bytes = path.read_bytes()
+        file_sha, raw = sha256_bytes(raw_bytes), raw_bytes.decode("utf-8-sig").strip()
+        lab, ids = path.stem.strip(), set()
         if path.suffix.lower() == ".json":
             data = json.loads(raw)
             if isinstance(data, list):
-                excluded.update(str(x) for x in data if x)
+                ids.update(_clean_ids(data, path.name))
             elif isinstance(data, dict):
-                keys = [k for k in ("excluded_ids", "question_ids", "ids") if isinstance(data.get(k), list)]
-                if not keys:
-                    raise ValueError(f"{path.name}: JSON object missing recognized exclusion list key")
-                for key in keys:
-                    excluded.update(str(x) for x in data[key] if x)
+                if "lab" in data:
+                    if not isinstance(data["lab"], str) or not data["lab"].strip():
+                        raise ValueError(f"{path.name}: 'lab' must be a non-empty string")
+                    lab = data["lab"].strip()
+                present = [k for k in ("excluded_ids", "question_ids", "ids") if k in data]
+                if not present or any(not isinstance(data[k], list) for k in present):
+                    raise ValueError(f"{path.name}: JSON object missing valid exclusion list key")
+                for key in present:
+                    ids.update(_clean_ids(data[key], path.name))
             else:
                 raise ValueError(f"{path.name}: exclusion JSON must be a list or object")
-        else:
-            excluded.update(t for ln in raw.splitlines() if (t := ln.strip()) and not t.startswith("#"))
-    return excluded
+        elif raw:
+            ids.update(t for ln in raw.splitlines() if (t := ln.strip()) and not t.startswith("#"))
+        if not lab:
+            raise ValueError(f"{path.name}: exclusion source requires a non-empty lab identifier")
+        union_ids.update(ids)
+        raw_sources.append({"lab": lab, "file": path.name, "count": len(ids), "file_sha256": file_sha, "ids_sha256": sha256_json(sorted(ids))})
+    raw_sources.sort(key=lambda s: (s["file_sha256"], s["ids_sha256"], s["lab"].casefold(), s["file"]))
+    sources, seen_keys = [], set()
+    for src in raw_sources:
+        key = (src["file_sha256"], src["lab"].casefold())
+        if key not in seen_keys:
+            seen_keys.add(key)
+            sources.append(src)
+    return union_ids, sources
+
+
+def load_exclusions(paths: Iterable[Path]) -> set[str]:
+    """Return the union of all prior-exposure IDs declared across participating labs."""
+    return load_exclusion_sources(paths)[0]
 
 
 def is_abstention_row(row: dict[str, Any]) -> bool:
@@ -120,7 +146,6 @@ def build_blind_envelope(row: dict[str, Any], cohort_id: str) -> tuple[dict[str,
     if not turns:
         raise ValueError(f"Case {qid} has zero turns")
     q_raw = str(row.get("question_date") or "")
-    # Gold labels (including is_abstention) stay strictly in gold.private.json, never cohort.jsonl.
     envelope = {
         "schema_version": "gmes.envelope.v1", "case_id": case_id, "cohort_id": cohort_id,
         "question": str(row["question"]), "query_date": parse_iso_date(q_raw), "query_date_raw": q_raw, "turns": turns,
@@ -133,13 +158,42 @@ def build_blind_envelope(row: dict[str, Any], cohort_id: str) -> tuple[dict[str,
 
 
 def export_cohort(
-    source_path: Path, out_jsonl: Path, *, cohort_id: str, n: int,
-    abs_quota: int = 0, seed: str = "gmes-v1-cohort", exclude_paths: Iterable[Path] = (),
+    source_path: Path, out_jsonl: Path, *, cohort_id: str | None = None, n: int | None = None,
+    abs_quota: int | None = None, seed: str | None = None,
+    exclude_paths: Iterable[Path] = (), suite_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Export blind JSONL cohort, public manifest, and private gold key."""
-    raw = source_path.read_bytes()
-    excluded = load_exclusions(exclude_paths)
-    picked = select_cohort(json.loads(raw.decode("utf-8")), n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
+    """Export blind JSONL cohort, cryptographic public manifest, and private gold key."""
+    suite, suite_sha = None, None
+    if suite_path is not None:
+        s_raw = suite_path.read_bytes()
+        suite, suite_sha = json.loads(s_raw.decode("utf-8")), sha256_bytes(s_raw)
+        cohort_id = cohort_id or suite.get("suite_id")
+        n = suite.get("n_target") if n is None else n
+        abs_quota = suite.get("abs_quota", 0) if abs_quota is None else abs_quota
+        seed = seed or suite.get("seed", "gmes-v1-cohort")
+    if not cohort_id or n is None:
+        raise ValueError("cohort_id and n are required (or supply --suite)")
+    abs_quota = 0 if abs_quota is None else abs_quota
+    seed = seed or "gmes-v1-cohort"
+
+    dataset_sha, _ = stream_sha256(source_path)
+    excluded, sources = load_exclusion_sources(exclude_paths)
+    distinct_excl_labs = sorted({s["lab"].casefold() for s in sources})
+    if suite is not None:
+        if suite.get("source_sha256") and dataset_sha != suite["source_sha256"]:
+            raise ValueError(f"Source dataset SHA-256 mismatch with suite {suite.get('suite_id')}")
+        if suite.get("prior_exposure_exclusion_required"):
+            need_labs = int(suite.get("min_exclusion_labs", 2))
+            if len(distinct_excl_labs) < need_labs:
+                raise ValueError(f"Suite requires prior-exposure exclusion lists from >= {need_labs} distinct labs")
+        if suite.get("confirmatory"):
+            if n < int(suite.get("n_target", 200)) or abs_quota < int(suite.get("abs_quota", 1)):
+                raise ValueError("Confirmatory suite requires n >= n_target and abs_quota >= suite abs_quota")
+            if suite.get("seed") and seed != suite["seed"]:
+                raise ValueError("Confirmatory suite forbids overriding pinned seed")
+
+    rows = json.loads(source_path.read_text(encoding="utf-8"))
+    picked = select_cohort(rows, n=n, abs_quota=abs_quota, seed=seed, excluded_ids=excluded)
     pairs = [build_blind_envelope(row, cohort_id) for row in picked]
     envelopes, golds = [p[0] for p in pairs], [p[1] for p in pairs]
 
@@ -147,14 +201,16 @@ def export_cohort(
     out_jsonl.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in envelopes) + "\n", encoding="utf-8", newline="\n")
     write_json(out_jsonl.with_suffix(".gold.private.json"), golds, ensure_ascii=False)
     n_abs = sum(1 for g in golds if g["is_abstention"])
+    cat_counts = dict(sorted(Counter(g["category"] for g in golds).items()))
     manifest: dict[str, Any] = {
         "protocol_version": PROTOCOL_VERSION, "cohort_id": cohort_id, "seed": seed,
         "n_assigned": len(envelopes), "abs_quota": n_abs,
-        "confirmatory_eligible": len(envelopes) >= 200 and n_abs > 0,
-        "dataset_sha256": sha256_bytes(raw), "exclusions_count": len(excluded),
-        "exclusions_sha256": sha256_json(sorted(excluded)),
-        "cohort_sha256": sha256_bytes(out_jsonl.read_bytes()),
+        "confirmatory_eligible": len(envelopes) >= 200 and n_abs > 0 and (suite is None or bool(suite.get("confirmatory", True))),
+        "dataset_sha256": dataset_sha, "exclusions_count": len(excluded),
+        "exclusions_sha256": sha256_json(sorted(excluded)), "exclusion_sources": sources,
+        "category_counts": cat_counts, "cohort_sha256": sha256_bytes(out_jsonl.read_bytes()),
         "case_ids": [e["case_id"] for e in envelopes],
+        **({"suite_id": suite.get("suite_id"), "suite_sha256": suite_sha} if suite is not None else {}),
     }
     manifest["manifest_sha256"] = sha256_json(manifest)
     write_json(out_jsonl.with_suffix(".manifest.json"), manifest)

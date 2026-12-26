@@ -28,13 +28,14 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--url", default=None)
     pr.add_argument("--sha256", default=None)
 
-    e = sub.add_parser("export", help="Export a deterministic blind cohort with prior-exposure exclusion")
+    e = sub.add_parser("export", help="Export a deterministic blind cohort with multi-lab prior-exposure union")
     e.add_argument("--source", type=Path, required=True)
-    e.add_argument("--cohort", required=True)
-    e.add_argument("--n", type=int, required=True)
-    e.add_argument("--abs-quota", type=int, default=0)
-    e.add_argument("--seed", default="gmes-v1-cohort")
-    e.add_argument("--exclude", type=Path, nargs="*", default=[])
+    e.add_argument("--suite", type=Path, default=None)
+    e.add_argument("--cohort", default=None)
+    e.add_argument("--n", type=int, default=None)
+    e.add_argument("--abs-quota", type=int, default=None)
+    e.add_argument("--seed", default=None)
+    e.add_argument("--exclude", "--exclude-file", dest="exclude", type=Path, nargs="+", action="extend", default=[])
     e.add_argument("--out", type=Path, required=True)
 
     r = sub.add_parser("run", help="Run an adapter with physical two-stage JSONL causal isolation")
@@ -104,8 +105,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.cmd == "prepare":
         print(json.dumps(prepare_dataset(a.dataset, a.out, url_override=a.url, expected_sha256=a.sha256)))
     elif a.cmd == "export":
-        res = export_cohort(a.source, a.out, cohort_id=a.cohort, n=a.n, abs_quota=a.abs_quota, seed=a.seed, exclude_paths=a.exclude)
-        print(json.dumps({"cohort_id": res["cohort_id"], "n": res["n_assigned"], "manifest_sha256": res["manifest_sha256"]}))
+        res = export_cohort(a.source, a.out, cohort_id=a.cohort, n=a.n, abs_quota=a.abs_quota, seed=a.seed, exclude_paths=a.exclude, suite_path=a.suite)
+        print(json.dumps({"cohort_id": res["cohort_id"], "n": res["n_assigned"], "exclusions": res["exclusions_count"], "manifest_sha256": res["manifest_sha256"]}))
     elif a.cmd == "run":
         res = run_cohort(
             a.cohort, a.adapter, a.out, track=a.track, system_name=a.name, extractor_tier=a.extractor_tier,
