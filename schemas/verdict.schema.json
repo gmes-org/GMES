@@ -18,7 +18,7 @@
     "packet_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "grader_id": { "type": "string", "minLength": 1 },
     "grader_lab": { "type": "string", "minLength": 1 },
-    "grader_kind": { "type": "string", "enum": ["human", "cross_model_panel", "ai_assisted_human"] },
+    "grader_kind": { "type": "string", "enum": ["human", "cross_model_panel", "ai_assisted_human", "deterministic_plugin"] },
     "independent_no_trace_exposure": { "const": true },
     "verdicts": {
       "type": "array",

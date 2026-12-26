@@ -1,6 +1,6 @@
 # GMES v1.0 Specification (General Memory Evaluation Standard)
 
-- **Version:** `gmes-v1.0` (Incubation Preview, Milestone 1+)
+- **Version:** `gmes-v1.0` (Milestone 2)
 - **Canonical Specification URI:** `https://gmes.dev/spec/v1`
 - **Canonical Repository:** `https://github.com/gmes-org/gmes` (neutral GitHub organization: `https://github.com/gmes-org`)
 - **Schema Namespace:** `https://gmes.dev/schemas/v1/`
@@ -36,7 +36,7 @@ The keywords **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, and **MAY** in th
 - **Zero Dataset-Name Routing:** Adapters MUST execute one uniform version and configuration across all cases in a cohort. Per-question query rewrites, manual date-filter substitutions, or dataset-specific code branches invalidate compliance.
 - **Prior-Exposure Union Exclusion:** Before freezing a confirmatory cohort (`N >= 200`), every participating lab MUST submit its list of previously inspected dataset IDs (including all public pilot IDs such as `recall-relay-50-v1`) via repeatable `--exclude-file` flags (or `--exclude`). The union of all declared IDs MUST be excluded prior to deterministic SHA-256 sorting and stratified sampling. The exported `*.manifest.json` records order-invariant per-lab `exclusion_sources` (`lab`, `file`, `count`, `file_sha256`, `ids_sha256`), aggregate `category_counts`, `exclusions_sha256`, and self-signed `manifest_sha256` (verified fail-closed by `gmes run`). Passing `--suite suites/phase1_core_lmes.json` enforces exact source SHA-256 matching, `N >= 200`, `_abs` quota, and distinct multi-lab prior-exposure declarations.
 - **Abstention Cases (`_abs`):** Confirmatory cohorts MUST include unanswerable/abstention cases (`is_abstention: true` inside `gold.private.json`) evaluated under a pre-registered binary rule (Section 8).
-- **Dataset-Agnostic Benchmark Compatibility (Informative):** Because `gmes.envelope.v1` uses unbounded positional IDs (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`) and supports `user`, `assistant`, `system`, and `tool` roles, the same schema represents `LoCoMo`, `LongMemEval-S`, `LongMemEval-M`, `LongMemEval-V2` (agent trajectories), and `BEAM` (1M to 10M token scale). Milestone 1+ ships built-in LongMemEval JSON export (`LongMemEval-S` and `LongMemEval-M`); Milestone 2 / Phase 2 adds external converters (`LoCoMo`, `LongMemEval-V2`, `BEAM`) plus streaming batched ingestion (`ingest_batch` / `ingest_done`) for 10M-token histories.
+- **Dataset-Agnostic Benchmark Compatibility (Informative):** Because `gmes.envelope.v1` uses unbounded positional IDs (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`) and supports `user`, `assistant`, `system`, and `tool` roles, the same schema represents `LoCoMo`, `LongMemEval-S`, `LongMemEval-M`, `LongMemEval-V2` (agent trajectories), and `BEAM` (1M to 10M token scale). The reference runner ships built-in LongMemEval JSON export (`LongMemEval-S` and `LongMemEval-M`) plus user-space plugins under `plugins/converters/` (`locomo.py`, `longmemeval_v2.py`, streaming `beam.py`, invoked via `gmes convert`) and `plugins/graders/deterministic_v2.py` (invoked via `gmes grade --grader-plugin`), paired with streaming batched Stage 1 ingestion (`--ingest-batch-size`).
 
 ---
 

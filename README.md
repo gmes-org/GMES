@@ -27,7 +27,7 @@
 
 **GMES (General Memory Evaluation Standard)** is an open, architecture-agnostic black-box verification protocol and zero-dependency reference runner for AI agent memory systems. It standardizes chronological input envelopes, hard context and tool ceilings, lifecycle cost accounting, cryptographic blind cross-grading, and paired statistical reporting without dictating how any memory engine stores, indexes, or retrieves state.
 
-> **Release Stage:** `v1.0 Draft (Milestone 1+)`. Specification home: **[gmes.dev](https://gmes.dev)** | Neutral GitHub organization: **[`gmes-org`](https://github.com/gmes-org)** (`gmes-org/gmes`, `gmes-org/gmes-web`, `gmes-org/brain`). Open draft inviting independent multi-lab co-design.
+> **Release Stage:** `v1.0 Draft (Milestone 2)`. Specification home: **[gmes.dev](https://gmes.dev)** | Neutral GitHub organization: **[`gmes-org`](https://github.com/gmes-org)** (`gmes-org/gmes`, `gmes-org/gmes-web`, `gmes-org/brain`). Open draft inviting independent multi-lab co-design.
 
 ---
 
@@ -61,13 +61,13 @@ GMES separates memory evaluation into three non-overlapping tracks defined norma
 
 The blind case envelope (`gmes.envelope.v1` in [`schemas/case_envelope.schema.json`](schemas/case_envelope.schema.json)) is dataset-agnostic: unbounded positional IDs (`^s[0-9]{3,}$`, `^s[0-9]{3,}t[0-9]{3,}$`) and four turn roles (`user`, `assistant`, `system`, `tool`) represent chat histories, long-horizon dialogs, agent tool traces, and 10M-token transcripts uniformly.
 
-| Benchmark Suite | Scale & Turn Roles | `gmes.envelope.v1` Schema | Reference Runner Support |
+| Benchmark Suite | Scale & Turn Roles | `gmes.envelope.v1` Schema | Reference Runner & Plugin Support |
 | :--- | :--- | :--- | :--- |
-| **`LongMemEval-S`** | ~48 sessions (~115K tokens), `user`/`assistant`, `_abs` abstentions | Compatible | **Milestone 1+ Built-In** (`gmes prepare` + `gmes export`) |
-| **`LongMemEval-M`** | ~500 sessions (~1.2M tokens), `user`/`assistant`, `_abs` abstentions | Compatible | **Milestone 1+ Built-In** (`gmes export` accepts LongMemEval JSON directly) |
-| **`LoCoMo`** | Multi-session long-horizon dialogs, `user`/`assistant` | Compatible | **Phase 2 Converter** (user-space dataset converter to `gmes.envelope.v1`) |
-| **`LongMemEval-V2`** | Agent execution trajectories using `system` and `tool` roles | Compatible | **Phase 2 Converter** (user-space trajectory converter + Track 1B/2) |
-| **`BEAM` (1M to 10M)** | 1M- to 10M-token multi-session conversations | Compatible | **Phase 2 Converter + M2 Streaming Ingest** (`ingest_batch` / `ingest_done` for 10M scale) |
+| **`LongMemEval-S`** | ~48 sessions (~115K tokens), `user`/`assistant`, `_abs` abstentions | Compatible | **Implemented & Tested** (`gmes prepare` + `gmes export --suite suites/phase1_core_lmes.json`) |
+| **`LongMemEval-M`** | ~500 sessions (~1.2M tokens), `user`/`assistant`, `_abs` abstentions | Compatible | **Implemented & Tested** (`gmes export` ingests LongMemEval JSON directly) |
+| **`LoCoMo`** | Multi-session long-horizon dialogs, `user`/`assistant`, Category 5 `_abs` | Compatible | **Implemented & Tested** (`gmes convert --suite locomo`, [`plugins/converters/locomo.py`](plugins/converters/locomo.py)) |
+| **`LongMemEval-V2`** | Agent execution trajectories using `system` and `tool` roles | Compatible | **Implemented & Tested** (`gmes convert --suite longmemeval-v2` + [`plugins/graders/deterministic_v2.py`](plugins/graders/deterministic_v2.py)) |
+| **`BEAM` (1M to 10M)** | 1M- to 10M-token multi-session conversations | Compatible | **Implemented & Tested** (streaming `gmes convert --suite beam`, [`plugins/converters/beam.py`](plugins/converters/beam.py) + `--ingest-batch-size`) |
 
 See [`suites/phase1_core_lmes.json`](suites/phase1_core_lmes.json), [`suites/phase2_scale.md`](suites/phase2_scale.md), and [`suites/phase3_extensions.md`](suites/phase3_extensions.md) for the full modular roadmap.
 
@@ -180,6 +180,7 @@ Below is a verbatim excerpt from [`examples/smoke-open-baseline/report.md`](exam
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor checklist, microkernel constraints, and submission workflow |
 | [`gmes/`](gmes) | Audited zero-dependency Python 3.10+ microkernel (`<= 2,000` physical LOC, CI-enforced) |
 | [`adapters/`](adapters) | Language-agnostic [`ADAPTER_CONTRACT.md`](adapters/ADAPTER_CONTRACT.md) and open Track 1A/1B/2 baselines |
+| [`plugins/`](plugins/README.md) | User-space Phase 2 converters (`LoCoMo`, `LongMemEval-V2`, streaming `BEAM 1M-10M`) and deterministic grader plugin |
 | [`schemas/`](schemas) | Draft 2020-12 JSON Schemas (`gmes.dev/schemas/v1/...`) |
 | [`suites/`](suites) | Modular benchmark suite manifests (Tier 0 dev, Phase 1 core, Phase 2 scale, Phase 3 extensions) |
 | [`examples/`](examples/smoke-open-baseline/README.md) | Neutral open-baseline sample report (`report.md`, `report.json`, Track 1A/1B receipts) |

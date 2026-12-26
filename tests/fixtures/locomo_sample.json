@@ -1,0 +1,43 @@
+[
+  {
+    "sample_id": "conv-01",
+    "conversation": {
+      "speaker_a": "Caroline",
+      "speaker_b": "Melanie",
+      "session_1_date_time": "1:56 pm on 8 May, 2023",
+      "session_1": [
+        {"speaker": "Caroline", "dia_id": "D1:1", "text": "I attended the ceramic pottery workshop yesterday!"},
+        {"speaker": "Melanie", "dia_id": "D1:2", "text": "That sounds wonderful, what did you sculpt?", "blip_caption": "blue glazed ceramic bowl"}
+      ],
+      "session_2_date_time": "9:15 am on 20 May, 2023",
+      "session_2": [
+        {"speaker": "Melanie", "dia_id": "D2:1", "text": "I adopted a rescue beagle named Pepper this morning."},
+        {"speaker": "Caroline", "dia_id": "D2:2", "text": "Congrats! Pepper is such a great name."}
+      ],
+      "session_10_date_time": "4:30 pm on 14 June, 2023",
+      "session_10": [
+        {"speaker": "Caroline", "dia_id": "D10:1", "text": "My final kiln piece turned out cobalt blue."}
+      ]
+    },
+    "qa": [
+      {
+        "question": "What breed of dog did Melanie adopt?",
+        "answer": "Beagle",
+        "evidence": ["D2:1"],
+        "category": 1
+      },
+      {
+        "question": "What color did Caroline's final kiln piece turn out?",
+        "answer": "Cobalt blue",
+        "evidence": ["D10:1"],
+        "category": 2
+      },
+      {
+        "question": "Which country did Melanie visit in July 2023?",
+        "adversarial_answer": "Japan",
+        "evidence": [],
+        "category": 5
+      }
+    ]
+  }
+]
