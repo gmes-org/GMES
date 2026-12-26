@@ -556,15 +556,49 @@ class TestPhase2Plugins(unittest.TestCase):
         self.assertFalse(grade_answer('{"choice": "The"}', js_a, False))
         self.assertFalse(grade_answer('{"choice": ""}', js_a, False))
 
-        # 5. Normal English article invariance remains intact
+        # 5. Normal English article invariance (including quotes, parens, smart quotes, newlines)
         self.assertTrue(grade_answer("the cat", "cat", False))
         self.assertTrue(grade_answer("a cat", "the cat", False))
         self.assertTrue(grade_answer("A cat", "cat", False))
+        self.assertTrue(grade_answer("A CAT", "cat", False))
         self.assertTrue(grade_answer("An apple", "apple", False))
         self.assertTrue(grade_answer("the Paris agreement", "Paris agreement", False))
         self.assertTrue(grade_answer("a t-shirt", "t-shirt", False))
         self.assertTrue(grade_answer("a can of beans", "can of beans", False))
+        self.assertTrue(grade_answer('the "cat"', "cat", False))
+        self.assertTrue(grade_answer('the "cat"', '"the cat"', False))
+        self.assertTrue(grade_answer("the 'Paris agreement'", "Paris agreement", False))
+        self.assertTrue(grade_answer('a "t-shirt"', "t-shirt", False))
+        self.assertTrue(grade_answer('a "ceramic bowl"', "ceramic bowl", False))
+        self.assertTrue(grade_answer('a "cat"', '"a cat"', False))
+        self.assertTrue(grade_answer("the (bright) purple", "bright purple", False))
+        self.assertTrue(grade_answer("the \u201ccat\u201d", "cat", False))
+        self.assertTrue(grade_answer("the\ncat", "cat", False))
         self.assertFalse(grade_answer("a cat", "the dog", False))
+
+        # 6. Mid-sentence uppercase A preserved (medical/scientific terms & multi-word choices)
+        for cand, wrong in [
+            ("Vitamin A deficiency", "Vitamin deficiency"),
+            ("Type A blood", "Type blood"),
+            ("Hepatitis A virus", "Hepatitis virus"),
+            ("Option A wins", "Option wins"),
+            ("Option A says Paris", "Option says Paris"),
+            ("Choice A matches", "Choice matches"),
+            ("Plan A failed", "Plan failed"),
+        ]:
+            self.assertFalse(grade_answer(cand, wrong, False), msg=f"Should not collapse {cand!r} -> {wrong!r}")
+            self.assertTrue(grade_answer(cand, cand, False))
+
+        # 7. Chained / repeated articles never collapse into bare A / An / The
+        for bad_chain, bare in [
+            ("the a", "A"),
+            ("an a", "A"),
+            ("the the", "The"),
+            ("a the", "The"),
+            ("the an", "An"),
+            ("a an", "An"),
+        ]:
+            self.assertFalse(grade_answer(bad_chain, bare, False), msg=f"Should reject {bad_chain!r} vs {bare!r}")
 
 
 if __name__ == "__main__":

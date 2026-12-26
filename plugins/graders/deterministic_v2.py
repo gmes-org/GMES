@@ -18,14 +18,14 @@ if str(_REPO_ROOT) not in sys.path:
 from gmes import sha256_bytes, write_json
 from gmes.readers import is_abstention_text
 
-_A_SKIP_FOLLOW = (
-    r"(?:(?:and|or|is|was|are|were|been|has|have|had|would|should|"
+_A_FOLLOW_SKIP = (
+    r"(?i:(?:a|an|the|and|or|is|was|are|were|been|has|have|had|would|should|"
     r"could|did|does|of|in|on|at|to|for|with|by|from|as|than|then|vs|versus)\b|[a-z](?![\w\-]))"
 )
-_ARTICLES_RE = re.compile(
-    rf"(?<![\w\-/])(?:(?:an|the)(?=[^\S\r\n]+[^\W_])|a(?=[^\S\r\n]+(?!{_A_SKIP_FOLLOW})[^\W_]))",
-    re.I,
+_A_ARTICLE_RE = re.compile(
+    rf"(?<![\w\-/])([Aa])(?=[^\S\r\n]+[\"'`\u201c\u2018]*(?!{_A_FOLLOW_SKIP})[^\W_])"
 )
+_AN_THE_RE = re.compile(r"(?<![\w\-])(?:an|the)(?=\s+(?!(?:a|an|the)\b)[^\W_])")
 _NON_DEC_DOT_RE = re.compile(r"(?<!\d)\.(?!\d)")
 _PUNCT_RE = re.compile(r"[^\w\s.\-]", re.UNICODE)
 _WS_RE = re.compile(r"\s+")
@@ -141,11 +141,22 @@ def unwrap_boxed(text: str) -> str:
     return _unwrap_tex_commands(cur)
 
 
+def _strip_a_article(match: re.Match[str]) -> str:
+    if match.group(1) == "A":
+        j = match.start() - 1
+        while j >= 0 and match.string[j].isspace():
+            j -= 1
+        if j >= 0 and match.string[j].islower():
+            return match.group(0)
+    return " "
+
+
 def normalize_text(text: str) -> str:
-    s = (text or "").strip().casefold()
-    s = _ARTICLES_RE.sub(" ", s)
-    s = _PUNCT_RE.sub(" ", s)
+    s = _A_ARTICLE_RE.sub(_strip_a_article, (text or "").strip())
+    s = _PUNCT_RE.sub(" ", s.casefold())
     s = _NON_DEC_DOT_RE.sub(" ", s)
+    s = _WS_RE.sub(" ", s).strip()
+    s = _AN_THE_RE.sub(" ", s)
     return _WS_RE.sub(" ", s).strip()
 
 
