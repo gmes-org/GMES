@@ -25,10 +25,11 @@
     "track": { "type": "string", "enum": ["1A", "1B", "2"] },
     "status": {
       "type": "string",
-      "enum": ["ok", "timeout", "transport_error", "budget_violation", "tool_violation"]
+      "enum": ["ok", "timeout", "transport_error", "truncated_max_tokens", "budget_violation", "tool_violation"]
     },
     "error": { "type": ["string", "null"] },
     "version": { "type": "string", "minLength": 1 },
+    "ingest_batches": { "type": "integer", "minimum": 1 },
     "ingest_ms": { "type": "number", "minimum": 0 },
     "search_ms": { "type": "number", "minimum": 0 },
     "ingest_llm_tokens": { "type": "integer", "minimum": 0 },
@@ -59,6 +60,10 @@
     "context_bytes": { "type": "integer", "minimum": 0 },
     "budget_truncated_bytes": { "type": "integer", "minimum": 0 },
     "tool_calls": { "type": "integer", "minimum": 0 },
+    "reader_turns": { "type": "integer", "minimum": 0 },
+    "reader_prompt_tokens": { "type": "integer", "minimum": 0 },
+    "reader_output_tokens": { "type": "integer", "minimum": 0 },
+    "read_usd": { "type": "number", "minimum": 0 },
     "tool_trace": {
       "type": "array",
       "items": {
@@ -70,7 +75,9 @@
           "tool": { "type": "string", "minLength": 1 },
           "arguments": { "type": "object" },
           "bytes": { "type": "integer", "minimum": 0 },
-          "tool_ms": { "type": "number", "minimum": 0 }
+          "tool_ms": { "type": "number", "minimum": 0 },
+          "tool_llm_tokens": { "type": "integer", "minimum": 0 },
+          "tool_usd": { "type": "number", "minimum": 0 }
         }
       }
     }

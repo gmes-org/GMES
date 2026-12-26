@@ -57,12 +57,12 @@ Results from different tracks MUST NEVER be merged into a single comparison tabl
 - **Tool Calls:** `0` reader tool calls.
 
 ### 4.3 Track 2: Bounded Active Memory
-- **Interaction:** After Stage 1 ingestion completes, Stage 2 executes bounded read-only tool calls over JSONL (`list_tools` -> repeated `tool_call`). In Milestone 1+, the zero-dependency reference kernel executes a deterministic read-only probe driver (validating declared tool catalogs, call caps, and strict cumulative raw byte ceilings) before passing the bounded active evidence packet to the cohort-locked reader; Milestone 2 adds interactive reader-driven multi-turn tool dispatch over the exact same JSONL adapter contract.
-- **Hard Ceilings (defaults; suite-configurable via CLI):**
+- **Interaction:** After Stage 1 ingestion completes, Stage 2 executes bounded read-only tool calls over JSONL (`list_tools` -> repeated `tool_call`). Every declared tool MUST be read-only (declaring `"read_only": false`, untrimmed/duplicate names fails with `tool_violation`, and the serialized `list_tools` catalog MUST NOT exceed `16` tools or `4,096` UTF-8 bytes or it fails with `budget_violation` to prevent haystack smuggling). In **interactive mode** (`gmes run --track 2 --reader-backend <backend>`), the cohort-locked reader iteratively chooses memory `tool_call` actions or a final grounded `answer` under strict native-tool sterility (native provider/CLI tools disabled and rejected; every requested tool validated against the adapter's `list_tools` allowlist) and emits `outputs.jsonl`, `reader_profile.json` (`prompt_version: "gmes-v1-track2"` plus hashed `track2_limits`), `answers.json`, and `receipt.json` directly for `gmes blind`. Omitting `--reader-backend` runs the deterministic read-only probe driver for adapter smoke testing.
+- **Hard Ceilings (defaults; suite-configurable via CLI `--max-turns`, `--max-tool-calls`, `--max-active-bytes` / `--max-tool-bytes`):**
   - `max_turns <= 6`
   - `max_tool_calls <= 12`
   - `max_cumulative_memory_bytes <= 24,000` UTF-8 bytes across all raw formatted tool responses combined.
-- **Enforcement:** Exceeding any ceiling (measured on raw formatted item bytes before truncation) or invoking an undeclared tool MUST terminate the case and record `tool_violation` or `budget_violation` in the intent-to-treat disposition ledger.
+- **Enforcement:** Exceeding any ceiling (measured on raw formatted item bytes before truncation), invoking an undeclared or native tool, or requesting a tool call on the final turn MUST terminate the case and record `tool_violation` or `budget_violation` in the intent-to-treat disposition ledger.
 
 ---
 
@@ -73,7 +73,7 @@ sequenceDiagram
     participant R as GMES Kernel (runner.py)
     participant A as Isolated Adapter Subprocess
     Note over R,A: Fresh process per case (UTF-8 IPC, stderr drained continuously)
-    R->>A: Stage 1 JSONL: {"op":"ingest","track":"1A|1B|2","turns":[...]}
+    R->>A: Stage 1 JSONL: {"op":"ingest",...} OR chunked {"op":"ingest_batch",...} + {"op":"ingest_done",...}
     Note right of R: Physically omits question, query_date, case_id, and gold labels
     A-->>R: {"ok":true,"version":"...","ingest_ms":12.4,"ingest_usd":0.0}
     alt Track 1A or Track 1B (Passive Single-Turn)
@@ -93,7 +93,7 @@ sequenceDiagram
 
 Failure handling: Non-zero exit codes, malformed JSON, unknown turn IDs, unknown item keys, or timeouts MUST NOT be silently dropped; they MUST be recorded under `timeout`, `transport_error`, `budget_violation`, or `tool_violation`.
 
-*Milestone 2 Scaling Note (Informative):* For ultra-long histories such as `BEAM 10M`, Milestone 2 extends Stage 1 with streaming batched ingestion (`ingest_batch` followed by `ingest_done`) over the same subprocess pipe so 10M-token histories avoid single-line JSONL memory pressure while preserving strict physical separation from Stage 2 queries.
+*Streaming Scaling Note:* Passing `--ingest-batch-size N` (`N >= 1`) switches Stage 1 to chunked `ingest_batch` + `ingest_done` messages while streaming `cohort.jsonl` line-by-line with bounded RAM (for 1M- to 10M-token histories such as `BEAM`), preserving 100% physical causal isolation and single-shot `ingest` backwards compatibility when omitted (`0`).
 
 ---
 

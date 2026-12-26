@@ -11,7 +11,10 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from . import stream_sha256
+
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_CHUNK_BYTES = 1024 * 1024
 
 PINNED_DATASETS: dict[str, dict[str, str]] = {
     "longmemeval-s": {
@@ -25,21 +28,6 @@ PINNED_DATASETS: dict[str, dict[str, str]] = {
     }
 }
 
-_CHUNK_BYTES = 1024 * 1024
-
-
-def _stream_sha256(path: Path) -> tuple[str, int]:
-    digest = hashlib.sha256()
-    size = 0
-    with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(_CHUNK_BYTES)
-            if not chunk:
-                break
-            digest.update(chunk)
-            size += len(chunk)
-    return digest.hexdigest(), size
-
 
 def prepare_dataset(
     dataset: str = "longmemeval-s",
@@ -51,8 +39,7 @@ def prepare_dataset(
 ) -> dict[str, Any]:
     """Download (or verify cached) pinned dataset atomically with strict SHA-256 verification."""
     if dataset not in PINNED_DATASETS:
-        supported = ", ".join(sorted(PINNED_DATASETS))
-        raise ValueError(f"Unknown dataset '{dataset}'. Supported: {supported}")
+        raise ValueError(f"Unknown dataset '{dataset}'. Supported: {', '.join(sorted(PINNED_DATASETS))}")
 
     spec = PINNED_DATASETS[dataset]
     want_sha = (expected_sha256 or spec["sha256"]).lower()
@@ -68,40 +55,23 @@ def prepare_dataset(
         raise ValueError(f"Destination path exists and is not a regular file: {target}")
 
     if target.is_file():
-        actual_sha, size = _stream_sha256(target)
+        actual_sha, size = stream_sha256(target, _CHUNK_BYTES)
         if actual_sha != want_sha:
-            raise ValueError(
-                f"Existing local file {target} failed SHA-256 check "
-                f"(got {actual_sha}, expected {want_sha})"
-            )
-        return {
-            "dataset": dataset,
-            "path": str(target),
-            "sha256": actual_sha,
-            "bytes": size,
-            "cached": True,
-        }
+            raise ValueError(f"Existing local file {target} failed SHA-256 check (got {actual_sha}, expected {want_sha})")
+        return {"dataset": dataset, "path": str(target), "sha256": actual_sha, "bytes": size, "cached": True}
 
     req = Request(url, headers={"User-Agent": "gmes-v1-reference-runner"})
     fd, tmp_name = tempfile.mkstemp(dir=str(dest_dir), prefix=".gmes-dl-", suffix=".tmp")
-    tmp_path = Path(tmp_name)
-    digest = hashlib.sha256()
-    size = 0
+    tmp_path, digest, size = Path(tmp_name), hashlib.sha256(), 0
     try:
         with os.fdopen(fd, "wb") as out_fh, urlopen(req, timeout=timeout_s) as resp:
-            while True:
-                chunk = resp.read(_CHUNK_BYTES)
-                if not chunk:
-                    break
+            while chunk := resp.read(_CHUNK_BYTES):
                 out_fh.write(chunk)
                 digest.update(chunk)
                 size += len(chunk)
         actual_sha = digest.hexdigest()
         if actual_sha != want_sha:
-            raise ValueError(
-                f"Downloaded dataset {dataset} failed SHA-256 check "
-                f"(got {actual_sha}, expected {want_sha})"
-            )
+            raise ValueError(f"Downloaded dataset {dataset} failed SHA-256 check (got {actual_sha}, expected {want_sha})")
         os.replace(tmp_path, target)
     except Exception:
         if tmp_path.exists():
@@ -110,11 +80,4 @@ def prepare_dataset(
             except OSError:
                 pass
         raise
-
-    return {
-        "dataset": dataset,
-        "path": str(target),
-        "sha256": actual_sha,
-        "bytes": size,
-        "cached": False,
-    }
+    return {"dataset": dataset, "path": str(target), "sha256": actual_sha, "bytes": size, "cached": False}
