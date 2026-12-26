@@ -24,6 +24,105 @@ _PUNCT_RE = re.compile(r"[^\w\s.\-]", re.UNICODE)
 _WS_RE = re.compile(r"\s+")
 _NUM_BASE = r"(?<![A-Za-z0-9_])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?"
 _FENCE_RE = re.compile(r"```([A-Za-z0-9_-]*)\s*(.*?)\s*```", re.S)
+_BOXED_RE = re.compile(r"\\boxed\s*\{")
+_TEX_WRAPPER_RE = re.compile(r"\\(?:text|mathrm|mathbf|textbf|texttt|textit|operatorname)\s*\{")
+_TEX_SPACE_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\[,;:]")
+_TEX_THIN_NEG_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\!")
+_TEX_ESC_RE = re.compile(r"(?:^|(?<=[^\\]))((?:\\\\)*)\\([{}%$])")
+
+
+def _is_escaped(text: str, idx: int) -> bool:
+    bs = 0
+    j = idx - 1
+    while j >= 0 and text[j] == "\\":
+        bs += 1
+        j -= 1
+    return (bs % 2) == 1
+
+
+def _extract_balanced_braces(text: str, open_idx: int) -> tuple[str, int] | None:
+    if open_idx >= len(text) or text[open_idx] != "{":
+        return None
+    depth = 0
+    for idx in range(open_idx, len(text)):
+        ch = text[idx]
+        if ch == "{" and not _is_escaped(text, idx):
+            depth += 1
+        elif ch == "}" and not _is_escaped(text, idx):
+            depth -= 1
+            if depth == 0:
+                return text[open_idx + 1 : idx], idx + 1
+    return None
+
+
+def _extract_last_boxed(text: str) -> str | None:
+    last: str | None = None
+    pos = 0
+    while pos < len(text):
+        m = _BOXED_RE.search(text, pos)
+        if m is None:
+            break
+        if _is_escaped(text, m.start()):
+            pos = m.start() + 1
+            continue
+        res = _extract_balanced_braces(text, m.end() - 1)
+        if res is None:
+            pos = m.end()
+            continue
+        last, pos = res
+    return last
+
+
+def _unwrap_tex_commands(expr: str) -> str:
+    cur = expr
+    for _ in range(16):
+        out: list[str] = []
+        pos = 0
+        changed = False
+        while pos < len(cur):
+            m = _TEX_WRAPPER_RE.search(cur, pos)
+            if m is None:
+                out.append(cur[pos:])
+                break
+            if _is_escaped(cur, m.start()):
+                out.append(cur[pos : m.start() + 1])
+                pos = m.start() + 1
+                continue
+            res = _extract_balanced_braces(cur, m.end() - 1)
+            if res is None:
+                out.append(cur[pos : m.end()])
+                pos = m.end()
+                continue
+            inner, end_pos = res
+            out.append(cur[pos : m.start()])
+            out.append(inner)
+            pos = end_pos
+            changed = True
+        cur = "".join(out)
+        if not changed:
+            break
+    cur = _TEX_SPACE_RE.sub(r"\1 ", cur)
+    cur = _TEX_THIN_NEG_RE.sub(r"\1", cur)
+    cur = _TEX_ESC_RE.sub(r"\1\2", cur)
+    return cur.strip()
+
+
+def unwrap_boxed(text: str) -> str:
+    """Extract the last brace-balanced \\boxed{...} payload and unwrap nested TeX text macros."""
+    raw = text or ""
+    boxed = _extract_last_boxed(raw)
+    if boxed is None:
+        return raw
+    cur = boxed.strip()
+    for _ in range(8):
+        m = _BOXED_RE.match(cur)
+        if m is None:
+            break
+        res = _extract_balanced_braces(cur, m.end() - 1)
+        if res is None or res[1] != len(cur):
+            break
+        cur = res[0].strip()
+    return _unwrap_tex_commands(cur)
 
 
 def normalize_text(text: str) -> str:
@@ -98,9 +197,12 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
     """Deterministically verify one blinded candidate answer against reference/state spec."""
     if not isinstance(answer, str) or not answer.strip():
         return False
+    candidate = unwrap_boxed(answer)
+    if not candidate.strip():
+        return False
     if is_abstention:
-        return is_abstention_text(answer)
-    if is_abstention_text(answer):
+        return is_abstention_text(candidate)
+    if is_abstention_text(candidate):
         return False
 
     spec = _parse_reference_spec(reference, rule_override)
@@ -113,7 +215,7 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
             return False
         if not math.isfinite(tol) or tol < 0:
             return False
-        parsed = _extract_json_value(answer)
+        parsed = _extract_json_value(candidate)
         if parsed is None:
             return False
         return _state_matches(parsed, spec.get("expected"), tolerance=tol)
@@ -131,12 +233,12 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
         unit = str(spec.get("unit") or "").strip()
         if unit:
             unit_re = re.compile(rf"(?:(?<=\d)|(?<![A-Za-z0-9_])){re.escape(unit)}(?![A-Za-z0-9_])", re.I)
-            if not unit_re.search(answer):
+            if not unit_re.search(candidate):
                 return False
             num_pat = re.compile(rf"{_NUM_BASE}(?=(?:\s*{re.escape(unit)})?(?![A-Za-z0-9_]))", re.I)
         else:
             num_pat = re.compile(rf"{_NUM_BASE}(?![A-Za-z0-9_])")
-        nums = [float(m.group(0).replace(",", "")) for m in num_pat.finditer(answer)]
+        nums = [float(m.group(0).replace(",", "")) for m in num_pat.finditer(candidate)]
         if not nums:
             return False
         if spec.get("match_last"):
@@ -148,11 +250,11 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
         if not isinstance(exp_items, list) or not exp_items:
             return False
         want = {normalize_text(str(x)) for x in exp_items if normalize_text(str(x))}
-        parsed = _extract_json_value(answer)
+        parsed = _extract_json_value(candidate)
         if isinstance(parsed, list):
             got_raw = [str(x) for x in parsed]
         else:
-            got_raw = re.split(r"[,;\n]+|\band\b", answer, flags=re.I)
+            got_raw = re.split(r"[,;\n]+|\band\b", candidate, flags=re.I)
         got = {normalize_text(x) for x in got_raw if normalize_text(x)}
         return got == want
 
@@ -162,7 +264,7 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
         if not pattern:
             return False
         try:
-            return bool(re.search(pattern, answer, flags))
+            return bool(re.search(pattern, candidate, flags))
         except re.error:
             return False
 
@@ -171,7 +273,7 @@ def grade_answer(answer: Any, reference: str, is_abstention: bool, rule_override
     for alias in spec.get("aliases") or []:
         want_set.add(normalize_text(str(alias)))
     want_set.discard("")
-    return normalize_text(answer) in want_set
+    return normalize_text(candidate) in want_set
 
 
 def grade_packet(
