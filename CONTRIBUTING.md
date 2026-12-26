@@ -4,7 +4,7 @@ Thank you for contributing to **GMES (General Memory Evaluation Standard)** (`ht
 
 ## Core Principles
 
-1. **Keep the Core Tiny and Auditable:** `gmes/*.py` uses Python 3.10+ standard library only and MUST remain at or below `1,200` total physical lines.
+1. **Respect the Microkernel Boundary (`<= 2,000` LOC):** `gmes/` is the audited Python 3.10+ standard-library microkernel and MUST remain at or below `2,000` total physical lines with clean, readable formatting (zero code-golfing). External `adapters/` and optional `plugins/` live in user-space outside the kernel cap.
 2. **Zero Third-Party Core Dependencies:** Do not add runtime `pip` dependencies to `gmes/`. Reference baselines in `adapters/` should also remain dependency-free unless isolated in an optional extras guide.
 3. **Clean Prose Hygiene:** Avoid em dashes (`U+2014`) in public docs, RFCs, and schemas (enforced automatically by `python -m gmes validate --repo .`).
 4. **Verify Before Opening a PR:**

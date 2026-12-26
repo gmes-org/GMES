@@ -1,4 +1,4 @@
-"""Tests for CI repository gates: <= 1,200 core LOC, schemas, zero em dashes, and submissions."""
+"""Tests for CI repository gates: <= 2,000 kernel LOC, schemas, zero em dashes, and submissions."""
 from __future__ import annotations
 import json, shutil, tempfile, unittest
 from pathlib import Path
@@ -18,7 +18,17 @@ class TestValidateCI(unittest.TestCase):
             if not p.is_file() or any(x in p.parts for x in (".git", "__pycache__", ".pytest_cache", "tmp")):
                 continue
             if p.suffix.lower() in (".md", ".json", ".yml", ".yaml", ".cff", ".py", ".toml", ".svg"):
-                self.assertNotIn(wrong_domain, p.read_text(encoding="utf-8", errors="ignore"), f"Legacy domain in {p}")
+                self.assertNotIn(wrong_domain, p.read_text(encoding="utf-8", errors="ignore").lower(), f"Legacy domain in {p}")
+
+        # Verify neutral sample receipts under examples/ pass receipt validation with zero local paths
+        from gmes.validate import validate_receipt_obj
+        sample_dir = REPO / "examples" / "smoke-open-baseline"
+        self.assertTrue((sample_dir / "report.md").is_file())
+        self.assertTrue((sample_dir / "report.json").is_file())
+        for rp in sorted(sample_dir.glob("receipt_*.json")):
+            text = rp.read_text(encoding="utf-8")
+            self.assertNotIn("C:\\Users\\", text)
+            self.assertEqual(validate_receipt_obj(json.loads(text), rp.name), [])
 
     def test_ci_gates_fail_closed_on_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -35,7 +45,7 @@ class TestValidateCI(unittest.TestCase):
             self.assertTrue(any("Em dashes" in e for e in errs))
             (fake / "BAD.md").unlink()
 
-            # 2. Core LOC budget exceeded
+            # 2. Core LOC budget exceeded (> 2,000)
             (fake / "gmes" / "bloat.py").write_text("\n".join(f"x_{i} = {i}" for i in range(400)) + "\n", encoding="utf-8")
             ok, errs, _ = validate_repo(fake)
             self.assertFalse(ok)

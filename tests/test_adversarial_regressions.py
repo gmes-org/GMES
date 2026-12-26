@@ -214,7 +214,7 @@ class TestAdversarialRegressions(unittest.TestCase):
             (fake / "submissions").mkdir()
             nested = fake / "gmes" / "sub"
             nested.mkdir()
-            (nested / "bloat.py").write_text("import requests\n" + "\n".join(f"x{i}=1" for i in range(100)), encoding="utf-8")
+            (nested / "bloat.py").write_text("import requests\n" + "\n".join(f"x{i}=1" for i in range(300)), encoding="utf-8")
             ok, errs, _ = validate_repo(fake)
             self.assertFalse(ok)
             self.assertTrue(any("Core LOC budget exceeded" in e for e in errs))

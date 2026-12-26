@@ -1,8 +1,33 @@
 # GMES v1.0 Adapter Contract
 
-Every memory system connects to GMES as an isolated child process communicating via **newline-delimited JSON (JSONL)** over `stdin` and `stdout`. Diagnostic logs MUST go to `stderr` only.
+Every memory system connects to GMES in **user-space** (outside the `<= 2,000` LOC audited `gmes/` microkernel) as an isolated child process communicating via **newline-delimited JSON (JSONL)** over UTF-8 `stdin` and `stdout`. Diagnostic logs MUST go to `stderr` only (continuously drained by the kernel to prevent pipe-buffer deadlocks).
 
 This contract is language-agnostic (Python, Go, Rust, Node.js, or compiled binary) and enforces **physical two-stage causal isolation** so the memory system never receives the test query or query timestamp before ingestion completes.
+
+```mermaid
+sequenceDiagram
+    participant K as GMES Microkernel (gmes/runner.py)
+    participant A as User-Space Adapter Process
+    K->>A: Line 1: {"op":"ingest","track":"1A|1B|2","turns":[...]}
+    Note right of K: No question, no query_date, no case_id
+    A-->>K: Line 1: {"ok":true,"version":"...","ingest_ms":14.2,"ingest_usd":0.0}
+    alt Track 1A (Turn Ranking)
+        K->>A: Line 2: {"op":"query","question":"...","query_date":"...","max_items":10,"max_bytes":16000}
+        A-->>K: Line 2: {"ok":true,"ranked_turn_ids":["s000t000",...],"search_ms":1.8}
+    else Track 1B (Native Context)
+        K->>A: Line 2: {"op":"query","question":"...","query_date":"...","max_bytes":16000}
+        A-->>K: Line 2: {"ok":true,"items":[{"text":"...","session":"s000","date":"...","kind":"user"}],"search_ms":2.4}
+    else Track 2 (Bounded Active Memory)
+        K->>A: {"op":"list_tools"}
+        A-->>K: {"ok":true,"tools":[{"name":"search","description":"..."}]}
+        loop Up to max_turns / max_tool_calls / max_active_bytes
+            K->>A: {"op":"tool_call","tool":"search","arguments":{...},"query_date":"..."}
+            A-->>K: {"ok":true,"items":[...],"tool_ms":1.1}
+        end
+    end
+    K->>A: {"op":"close"}
+    A-->>K: Exit 0
+```
 
 ---
 
