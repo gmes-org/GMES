@@ -25,6 +25,8 @@ class TestValidateCI(unittest.TestCase):
 
         self.assertIn("https://github.com/gmes-org/gmes", (REPO / "CITATION.cff").read_text(encoding="utf-8"))
         self.assertIn("https://github.com/gmes-org/gmes", (REPO / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertTrue((REPO / "assets" / "brand" / "banner.png").is_file())
+        self.assertIn("assets/brand/banner.png", (REPO / "README.md").read_text(encoding="utf-8"))
 
         # Verify neutral sample receipts under examples/ pass receipt validation with zero local paths
         from gmes.validate import validate_receipt_obj

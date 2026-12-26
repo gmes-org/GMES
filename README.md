@@ -1,39 +1,64 @@
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/gmes-lockup-white.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/brand/svg/gmes-lockup-blue.svg">
-    <img alt="GMES: General Memory Evaluation Standard" src="assets/brand/svg/gmes-lockup-blue.svg" width="260">
-  </picture>
+<p align="center">
+  <img src="assets/brand/banner.png" alt="GMES: General Memory Evaluation Standard" width="100%">
 </p>
 
-# General Memory Evaluation Standard (GMES)
+<p align="center">
+  <img src="https://img.shields.io/badge/Standard-gmes--v1.0-1649C4?style=flat-square&labelColor=0A0B0D" alt="Standard: gmes-v1.0">
+  <img src="https://img.shields.io/badge/Microkernel-%3C%3D%202%2C000%20LOC%20stdlib-1649C4?style=flat-square&labelColor=0A0B0D" alt="Microkernel: <= 2,000 LOC stdlib">
+  <img src="https://img.shields.io/badge/Dependencies-0-1649C4?style=flat-square&labelColor=0A0B0D" alt="Dependencies: 0">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-1649C4?style=flat-square&labelColor=0A0B0D" alt="Python: 3.10+">
+  <img src="https://img.shields.io/badge/License-Apache--2.0-1649C4?style=flat-square&labelColor=0A0B0D" alt="License: Apache-2.0">
+</p>
 
-**An open, architecture-agnostic black-box verification protocol and minimal auditable reference runner for AI memory systems.**
-
-- **Release Stage:** `v1.0 Incubation Preview (Milestone 1+)` *(Track 1A/1B end-to-end, deterministic Track 2 probe driver, sealed blind grading, and statistical engine ready; interactive Track 2 reader-driven tool loop scheduled for Milestone 2)*
-- **Canonical Home:** [https://gmes.dev](https://gmes.dev) | **GitHub Organization:** [`gmes-org`](https://github.com/gmes-org) (`gmes-org/gmes` spec & runner, `gmes-org/gmes-web` web portal, `gmes-org/brain` steering workspace; private pre-launch pending multi-lab co-design alignment)
-- **Protocol Version:** `gmes-v1.0` (Draft RFC-0001 v0.2)
-- **License:** Apache-2.0
-- **Audited Microkernel Budget:** `<= 2,000` total lines of pure Python 3.10+ standard library inside `gmes/` (AST-verified zero third-party runtime dependencies, enforced in CI)
-
----
-
-## Why GMES Exists
-
-Existing memory benchmarks publish valuable datasets (`LongMemEval`, `LoCoMo`, `BEAM`, `MemoryAgentBench`), and open pilots like [`recall-relay`](https://github.com/aetna000/recall-relay) demonstrated the value of compact auditable runners, shared 16,000-byte evidence ceilings, lifecycle AI cost disclosure, and blind grading.
-
-GMES builds directly on those lessons to address six structural requirements for multi-lab confirmatory evaluation:
-
-1. **Strict Three-Track Separation:** Never merge 10-turn raw-ID rankers (`Track 1A`), native 16 KB context packers/distillers/graphs/skills (`Track 1B`), and bounded active tool-using agents (`Track 2`) into one ranked column.
-2. **Physical Two-Stage Causal Isolation:** Every adapter runs as an isolated child process speaking two-stage JSONL over `stdin`/`stdout`. Stage 1 delivers `ingest` turns with zero access to `question`, `query_date`, or `case_id`; Stage 2 delivers `query` only after ingestion finishes.
-3. **Zero Ad-Hoc Patching & Self-Contained CI Verification:** Canonical UTC ISO-8601 turn timestamps and `query_date` are provided natively in the input envelope. Per-question query rewrites and post-hoc patches are disallowed; every published result must be backed by CI-verified files under `submissions/`.
-4. **Full Lifecycle Cost, End-to-End Latency & Hardware Calibration:** Every receipt records metered ingest + query AI spend, end-to-end latency (`ingest + search`), and an automatic deterministic stdlib SQLite FTS5 hardware calibration anchor (`calibration_anchor_ms`) on the exact submission machine.
-5. **Confirmatory Power & No False Rank Ladders:** Exploratory cohorts (`N < 200` or public dev sets) are automatically flagged `confirmatory: false`. Confirmatory status requires ALL of: `N >= 200` unseen cases (excluding the union of all participating labs' prior exposures), explicit abstention (`_abs`) cases, `>= 2` distinct independent grading labs with verified SHA-256 pre-commitments, strict 10-bucket ITT dispositions, and Holm-adjusted exact two-sided McNemar equivalence tiers.
-6. **Microkernel vs. User-Space Boundary:** Keep the audited verification kernel (`gmes/`, `<= 2,000` LOC pure stdlib) tiny enough for any engineer to inspect end to end, while external `adapters/`, optional `plugins/`, datasets, and submissions live cleanly in user-space outside the kernel budget.
+<p align="center">
+  <a href="#quickstart">Quickstart</a> &middot;
+  <a href="#three-evaluation-tracks">Three Tracks</a> &middot;
+  <a href="#microkernel-and-user-space-architecture">Architecture</a> &middot;
+  <a href="SPEC.md">Specification</a> &middot;
+  <a href="#sample-output-preview">Sample Output</a> &middot;
+  <a href="#governance-and-neutral-hosting">Governance</a> &middot;
+  <a href="#contact">Contact</a>
+</p>
 
 ---
 
-## Microkernel & User-Space Architecture
+## What is GMES?
+
+**GMES (General Memory Evaluation Standard)** is an open, architecture-agnostic black-box verification protocol and zero-dependency reference runner for AI agent memory systems. It standardizes chronological input envelopes, hard context and tool ceilings, lifecycle cost accounting, cryptographic blind cross-grading, and paired statistical reporting without dictating how any memory engine stores, indexes, or retrieves state.
+
+> **Release Stage:** `v1.0 Draft (Milestone 1+)`. Specification home: **[gmes.dev](https://gmes.dev)** | Neutral GitHub organization: **[`gmes-org`](https://github.com/gmes-org)** (`gmes-org/gmes`, `gmes-org/gmes-web`, `gmes-org/brain`). Open draft inviting independent multi-lab co-design.
+
+---
+
+## Why GMES?
+
+Existing benchmarks (`LongMemEval`, `LoCoMo`, `BEAM`, `MemoryAgentBench`) contributed valuable evaluation datasets, and open pilots like [`recall-relay`](https://github.com/aetna000/recall-relay) proved the value of compact auditable runners, shared 16,000-byte context ceilings, lifecycle AI cost disclosure, and blind review. GMES builds constructively on those lessons to resolve five structural gaps required for confirmatory multi-lab verification:
+
+| Dimension | Ad-Hoc Memory Benchmarks | GMES v1.0 Protocol |
+| :--- | :--- | :--- |
+| **Interface & Budget Parity** | Mix fixed 10-turn raw wrappers, packed 16 KB context engines, and multi-turn tool agents in one ranked table. | Strict **Three-Track Separation** (`Track 1A`, `Track 1B`, `Track 2`) with kernel-enforced UTF-8 byte ceilings and zero cross-track merging. |
+| **Causal Isolation** | Pass full datasets or question metadata into one process; allow ad-hoc clock patches or per-question rewrites. | **Physical Two-Stage JSONL IPC**: Stage 1 delivers chronological turns with canonical UTC timestamps and zero question/case-ID visibility; Stage 2 queries only after ingest finishes. |
+| **Cost & Latency Accounting** | Report query-only spend or uncalibrated cross-machine timings that conflate eager vs. lazy indexing. | Metered **ingest + query USD**, **median end-to-end latency** (`ingest + search`), and an automatic stdlib SQLite FTS5 **hardware calibration anchor** (`calibration_anchor_ms`). |
+| **Statistical Power & Safety** | Publish ordinal rank ladders on small (`N = 50`) public dev splits with silent error drops and no abstention safety checks. | Exploratory runs auto-flagged `NON-CONFIRMATORY`; confirmatory boards require `N >= 200` unseen union-excluded cases, explicit `_abs` abstentions, **10-bucket ITT dispositions**, and **Holm-adjusted exact McNemar equivalence tiers**. |
+| **Grading Integrity** | Rely on a single vendor's LLM judge or unsealed answer keys exposed alongside traces. | **Cryptographically permuted blind packets**, trace-free independence, **>= 2 distinct labs' SHA-256 pre-commitments** before unsealing, and reported Cohen's kappa. |
+
+---
+
+## Three Evaluation Tracks
+
+GMES separates memory evaluation into three non-overlapping tracks defined normatively in [`SPEC.md`](SPEC.md) Section 4. Tracks MUST NEVER be merged into one ranked column.
+
+| Track | Output Contract | Hard Resource Ceiling | Status |
+| :--- | :--- | :--- | :--- |
+| **Track 1A: Passive Turn Ranking** | Ordered list of up to `K` canonical source turn IDs (default `K = 10`), formatted identically by the kernel. | `<= 16,000` UTF-8 bytes, `0` reader tool calls. | Ready (`Milestone 1+`) |
+| **Track 1B: Passive Native Context** | Ordered list of system-assembled `items` (`text` plus optional `session`, `date`, `kind`) such as session packs, timelines, graph facts, summaries, or skills. | `<= 16,000` UTF-8 bytes inclusive of kernel headers, `0` reader tool calls. | Ready (`Milestone 1+`) |
+| **Track 2: Bounded Active Memory** | Multi-turn read-only memory tool calls (`list_tools` -> `tool_call`) over the same JSONL subprocess contract. | `<= 6` turns, `<= 12` tool calls, `<= 24,000` cumulative raw UTF-8 bytes. | Deterministic probe driver ready (`Milestone 1+`); interactive reader-driven multi-turn loop scheduled for `Milestone 2`. |
+
+---
+
+## Microkernel and User-Space Architecture
+
+The audited verification engine (`gmes/`) is strictly bounded to `<= 2,000` physical lines of pure Python 3.10+ standard library code (AST-verified zero third-party runtime dependencies, enforced in CI). Adapters, optional plugins, datasets, and submissions live cleanly in user-space outside the kernel budget.
 
 ```mermaid
 flowchart TD
@@ -64,18 +89,18 @@ flowchart TD
 
 ## Quickstart
 
-Requires only Python 3.10+ (zero `pip install` needed for the core microkernel).
+Requires only **Python 3.10+** with zero `pip install` steps for the core microkernel.
 
-### Option A: 10-Second Offline Smoke Workflow (Zero Network, $0)
+### A. 10-Second Offline Smoke Check (Zero Network, $0)
 
 ```sh
-# 1. Run all CI integrity gates (<= 2,000 kernel LOC, stdlib AST, schemas, doc hygiene)
+# 1. Verify all CI integrity gates (<= 2,000 kernel LOC, stdlib AST, schemas, doc hygiene)
 python -m gmes validate --repo .
 
-# 2. Run the full offline test and adversarial regression suite
+# 2. Run the full offline unit, causal isolation, blinding, and adversarial regression suite
 python -W error::ResourceWarning -m unittest discover -s tests -v
 
-# 3. Export a synthetic cohort and compare two Track 1B runs end to end
+# 3. Export a synthetic cohort and run two Track 1B open baselines end to end
 python -m gmes export --source tests/fixtures/smoke_dataset.json --cohort smoke-v1 --n 8 --abs-quota 2 --out tmp/smoke.jsonl
 python -m gmes run --cohort tmp/smoke.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-diverse-1b --out tmp/run_a
 python -m gmes run --cohort tmp/smoke.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py --max-items 1" --name bm25-top1-1b --out tmp/run_b
@@ -84,44 +109,98 @@ python -m gmes read --run tmp/run_b --cohort tmp/smoke.jsonl --backend mock --ou
 python -m gmes blind --reads tmp/read_a tmp/read_b --cohort tmp/smoke.jsonl --gold tmp/smoke.gold.private.json --out tmp/blind
 ```
 
-See a real generated open-baseline output in [`examples/smoke-open-baseline/`](examples/smoke-open-baseline/README.md) (`report.md`, `report.json`, and verified receipts).
-
-### Option B: Real `LongMemEval-S` Workflow (One-Command Dataset Bootstrap)
+### B. Real `LongMemEval-S` End-to-End Workflow
 
 ```sh
 # 1. Fetch and SHA-256 verify pinned longmemeval_s_cleaned.json (~265 MiB, cached automatically)
 python -m gmes prepare --dataset longmemeval-s --out data
 
-# 2. Export a blind confirmatory cohort (N = 200 with 20 _abs cases and lab prior-exposure exclusions)
+# 2. Export a blind confirmatory cohort (N = 200, 20 _abs abstention cases, optional --exclude lists)
 python -m gmes export --source data/longmemeval_s_cleaned.json --cohort phase1-lmes-v1 --n 200 --abs-quota 20 --out runs/phase1.jsonl
 
-# 3. Run any JSONL adapter on Track 1A, 1B, or 2
-python -m gmes run --cohort runs/phase1.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-1b --out runs/run_bm25
+# 3. Execute adapters under physical two-stage causal isolation (Track 1A, 1B, or 2)
+python -m gmes run --cohort runs/phase1.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name sys-a --out runs/run_a
+python -m gmes run --cohort runs/phase1.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py --max-items 1" --name sys-b --out runs/run_b
 
-# 4. Answer with a cohort-locked reader (OpenRouter with optional --reasoning-effort, local Ollama, or Antigravity CLI)
-python -m gmes read --run runs/run_bm25 --cohort runs/phase1.jsonl --backend openrouter --model google/gemini-helium --provider google-ai-studio --reasoning-effort low --out runs/read_bm25
+# 4. Generate cohort-locked reader answers (openrouter, openai_compat, ollama, agy, or mock)
+python -m gmes read --run runs/run_a --cohort runs/phase1.jsonl --backend openrouter --model google/gemini-helium --provider google-ai-studio --reasoning-effort low --out runs/read_a
+python -m gmes read --run runs/run_b --cohort runs/phase1.jsonl --backend openrouter --model google/gemini-helium --provider google-ai-studio --reasoning-effort low --out runs/read_b
+
+# 5. Seal a blind review packet, commit >= 2 independent lab verdicts, unblind, and report
+python -m gmes blind --reads runs/read_a runs/read_b --cohort runs/phase1.jsonl --gold runs/phase1.gold.private.json --out runs/blind
+python -m gmes commit --verdict runs/verdict_lab_a.json --out runs/commit_lab_a.json
+python -m gmes commit --verdict runs/verdict_lab_b.json --out runs/commit_lab_b.json
+python -m gmes grade --blind runs/blind --verdicts runs/verdict_lab_a.json runs/verdict_lab_b.json --commits runs/commit_lab_a.json runs/commit_lab_b.json
+python -m gmes stats --graded runs/blind/graded.json --unseen-verified --out runs/report
 ```
 
 ---
 
-## Repository Layout
+## Sample Output Preview
+
+Below is a verbatim excerpt from [`examples/smoke-open-baseline/report.md`](examples/smoke-open-baseline/report.md), generated directly by the reference runner on the synthetic `N = 8` offline smoke cohort (`2` `_abs` cases, `mock` grounded reader, `$0.00` spend, zero commercial systems). Full 10-bucket intent-to-treat disposition ledgers and inter-rater statistics live in [`report.json`](examples/smoke-open-baseline/report.json) alongside verified receipts in [`examples/smoke-open-baseline/`](examples/smoke-open-baseline/README.md).
+
+> **Status:** NON-CONFIRMATORY DIAGNOSTIC (fails N>=200, _abs, unseen, or multi-lab pre-commit gate) | `N = 8`
+
+| Tier | System | ITT Accuracy | 95% Wilson CI | Total USD | Median E2E ms | Anchor ms |
+| :---: | :--- | ---: | :---: | ---: | ---: | ---: |
+| T1 | bm25-diverse-1b | 87.5% (7/8) | [52.9%, 97.8%] | $0.0000 | 0.1 | 1.3 |
+| T1 | bm25-top1-1b | 87.5% (7/8) | [52.9%, 97.8%] | $0.0000 | 0.2 | 0.9 |
+
+| Pair | N_paired | Both | A only | B only | Neither | Diff (pp) | 95% Paired CI (pp) | Exact p | Holm p | Sig |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: |
+| bm25-diverse-1b vs bm25-top1-1b | 8 | 7 | 0 | 0 | 1 | +0.00 | [-31.58, +31.58] | 1.0000 | 1.0000 | No |
+
+---
+
+## Repository Map
 
 | Path | Description |
 | :--- | :--- |
-| [`SPEC.md`](SPEC.md) | Normative GMES v1.0 protocol specification (with sequence diagrams) |
+| [`SPEC.md`](SPEC.md) | Normative GMES v1.0 protocol specification (Tracks 1A/1B/2, causal IPC, blinding, statistics) |
 | [`RFC-0001-GMES-v1.md`](RFC-0001-GMES-v1.md) | Multi-lab co-design RFC proposal (Revision 0.2) |
-| [`GOVERNANCE.md`](GOVERNANCE.md) | Neutral multi-lab governance charter and amendment rules |
-| [`assets/brand/`](assets/brand) | Locked GMES brand kit (Industrial Blue `#1649C4` + monochrome SVG/PNG lockups, seals, avatars, and `sheet.png`) |
-| [`schemas/`](schemas) | Draft 2020-12 JSON Schemas (`https://gmes.dev/schemas/v1/...`) |
-| [`gmes/`](gmes) | Audited zero-dependency Python 3.10+ microkernel (`<= 2,000` total LOC) |
-| [`adapters/`](adapters) | Language-agnostic adapter contract + open Track 1A/1B/2 reference baselines (user-space) |
-| [`examples/`](examples/smoke-open-baseline/README.md) | Neutral open-baseline sample report (`report.md`, `report.json`, and receipts) |
+| [`GOVERNANCE.md`](GOVERNANCE.md) | Neutral multi-lab governance charter, amendment rules, and grading independence |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor checklist, microkernel constraints, and submission workflow |
+| [`gmes/`](gmes) | Audited zero-dependency Python 3.10+ microkernel (`<= 2,000` physical LOC, CI-enforced) |
+| [`adapters/`](adapters) | Language-agnostic [`ADAPTER_CONTRACT.md`](adapters/ADAPTER_CONTRACT.md) and open Track 1A/1B/2 baselines |
+| [`schemas/`](schemas) | Draft 2020-12 JSON Schemas (`gmes.dev/schemas/v1/...`) |
 | [`suites/`](suites) | Modular benchmark suite manifests (Tier 0 dev, Phase 1 core, Phase 2 scale, Phase 3 extensions) |
+| [`examples/`](examples/smoke-open-baseline/README.md) | Neutral open-baseline sample report (`report.md`, `report.json`, Track 1A/1B receipts) |
 | [`submissions/`](submissions) | Self-contained CI-verified submission directory format |
+| [`assets/brand/`](assets/brand) | Locked GMES brand pack (`banner.png`, Industrial Blue `#1649C4` + monochrome SVG/PNG assets, `sheet.png`) |
 | [`tests/`](tests) | Offline unit, causal-isolation, blinding, McNemar, and adversarial regression tests |
 
 ---
 
-## Contributing & Governance
+## Governance and Neutral Hosting
 
-GMES is designed for equal, respectful co-maintenance across independent memory research teams under the neutral [`gmes-org`](https://github.com/gmes-org) GitHub organization (`gmes-org/gmes`, `gmes-org/gmes-web`, and `gmes-org/brain`). See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`GOVERNANCE.md`](GOVERNANCE.md) for RFC procedures, adapter contracts, and verification requirements.
+GMES is built for equal, vendor-neutral co-maintenance across independent memory research labs under the [`gmes-org`](https://github.com/gmes-org) GitHub organization:
+
+- **`gmes-org/gmes`**: Normative specification, Draft 2020-12 schemas, and audited reference microkernel (this repository).
+- **`gmes-org/gmes-web`**: Web portal source for [gmes.dev](https://gmes.dev).
+- **`gmes-org/brain`**: Neutral multi-lab steering and coordination workspace.
+
+No single company holds a binding majority over specification changes, confirmatory cohort freezes, or official grading adjudications. See [`GOVERNANCE.md`](GOVERNANCE.md), [`RFC-0001-GMES-v1.md`](RFC-0001-GMES-v1.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md) for RFC procedures and submission rules.
+
+### Citation
+
+If you use GMES or its reference runner in research or system evaluations, cite [`CITATION.cff`](CITATION.cff):
+
+```bibtex
+@software{gmes_v1_draft,
+  title   = {GMES: General Memory Evaluation Standard},
+  author  = {{GMES Contributors}},
+  year    = {2026},
+  version = {1.0.0-draft},
+  url     = {https://github.com/gmes-org/gmes},
+  license = {Apache-2.0}
+}
+```
+
+---
+
+## Contact
+
+- **Specification Home:** [https://gmes.dev](https://gmes.dev)
+- **General & Co-Design Inquiries:** `contact@gmes.dev`
+- **GitHub Organization:** [https://github.com/gmes-org](https://github.com/gmes-org)
