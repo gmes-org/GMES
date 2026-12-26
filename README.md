@@ -26,7 +26,7 @@
 
 **GMES (General Memory Evaluation Standard)** is an open, architecture-agnostic black-box verification protocol and zero-dependency reference runner for AI agent memory systems. It standardizes chronological input envelopes, hard context and tool ceilings, lifecycle cost accounting, cryptographic blind cross-grading, and paired statistical reporting without dictating how any memory engine stores, indexes, or retrieves state.
 
-> **Release Stage:** `v1.0 Incubation Preview (Milestone 1+)`. Hosted under the neutral [`gmes-org`](https://github.com/gmes-org) GitHub organization (`gmes-org/gmes`, `gmes-org/gmes-web`, `gmes-org/brain`, currently private pre-launch). Reserved specification home: `gmes.dev` (public website launch pending multi-lab co-design alignment).
+> **Release Stage:** `v1.0 Draft (Milestone 1+)`. Specification home: **[gmes.dev](https://gmes.dev)** | Neutral GitHub organization: **[`gmes-org`](https://github.com/gmes-org)** (`gmes-org/gmes`, `gmes-org/gmes-web`, `gmes-org/brain`). Open draft inviting independent multi-lab co-design.
 
 ---
 
@@ -177,7 +177,7 @@ Below is a verbatim excerpt from [`examples/smoke-open-baseline/report.md`](exam
 GMES is built for equal, vendor-neutral co-maintenance across independent memory research labs under the [`gmes-org`](https://github.com/gmes-org) GitHub organization:
 
 - **`gmes-org/gmes`**: Normative specification, Draft 2020-12 schemas, and audited reference microkernel (this repository).
-- **`gmes-org/gmes-web`**: Pre-launch web portal for `gmes.dev`.
+- **`gmes-org/gmes-web`**: Web portal source for [gmes.dev](https://gmes.dev).
 - **`gmes-org/brain`**: Neutral multi-lab steering and coordination workspace.
 
 No single company holds a binding majority over specification changes, confirmatory cohort freezes, or official grading adjudications. See [`GOVERNANCE.md`](GOVERNANCE.md), [`RFC-0001-GMES-v1.md`](RFC-0001-GMES-v1.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md) for RFC procedures and submission rules.
@@ -201,6 +201,6 @@ If you use GMES or its reference runner in research or system evaluations, cite 
 
 ## Contact
 
+- **Specification Home:** [https://gmes.dev](https://gmes.dev)
 - **General & Co-Design Inquiries:** `contact@gmes.dev`
-- **Specification Home (Pre-Launch):** `gmes.dev`
 - **GitHub Organization:** [https://github.com/gmes-org](https://github.com/gmes-org)
