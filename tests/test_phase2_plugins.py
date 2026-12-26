@@ -21,7 +21,7 @@ from plugins.converters._dates import parse_utc_datetime
 from plugins.converters.beam import convert_beam
 from plugins.converters.locomo import convert_locomo, parse_locomo_date
 from plugins.converters.longmemeval_v2 import convert_longmemeval_v2
-from plugins.graders.deterministic_v2 import grade_answer, grade_packet, unwrap_boxed
+from plugins.graders.deterministic_v2 import grade_answer, grade_packet, normalize_text, unwrap_boxed
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures"
@@ -511,6 +511,60 @@ class TestPhase2Plugins(unittest.TestCase):
         self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00.123456789Z").strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "2025-02-08T22:00:00.123456Z")
         self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00+0200").strftime("%Y-%m-%dT%H:%M:%SZ"), "2025-02-08T20:00:00Z")
         self.assertEqual(parse_utc_datetime("2025-02-08T22:00:00.5-0530").strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "2025-02-09T03:30:00.500000Z")
+
+    def test_deterministic_grader_preserves_choice_a_and_article_invariance(self) -> None:
+        # 1. Bare single-letter A (boxed, unboxed, punctuated) preserved and distinct from B / An / The
+        self.assertEqual(normalize_text("A"), "a")
+        self.assertEqual(normalize_text("An"), "an")
+        self.assertEqual(normalize_text("The"), "the")
+        self.assertTrue(grade_answer(r"\boxed{A}", "A", False))
+        self.assertTrue(grade_answer(r"\boxed{\text{A}}", "A", False))
+        self.assertTrue(grade_answer("A", "A", False))
+        self.assertTrue(grade_answer("a", "A", False))
+        self.assertTrue(grade_answer("(A)", "A", False))
+        self.assertTrue(grade_answer("A.", "A", False))
+        self.assertFalse(grade_answer("A", "B", False))
+        self.assertFalse(grade_answer("A", "An", False))
+        self.assertFalse(grade_answer("A", "The", False))
+        self.assertFalse(grade_answer("An", "The", False))
+
+        # 2. Multi-word choice labels do not collapse Option A -> option or A B -> b
+        self.assertTrue(grade_answer("Option A", "Option A", False))
+        self.assertTrue(grade_answer("The Option A.", "Option A", False))
+        self.assertFalse(grade_answer("Option A", "Option B", False))
+        self.assertFalse(grade_answer("Option A", "Option", False))
+        self.assertTrue(grade_answer("The answer is A", "answer is A", False))
+        self.assertFalse(grade_answer("answer is A", "answer is B", False))
+        self.assertFalse(grade_answer("Option A is correct", "Option is correct", False))
+        self.assertFalse(grade_answer("A B", "B", False))
+        self.assertFalse(grade_answer("A and B", "and B", False))
+        self.assertTrue(grade_answer("Option A (Paris)", "Option A (Paris)", False))
+        self.assertFalse(grade_answer("Option A (Paris)", "Option (Paris)", False))
+
+        # 3. set_match preserves A in lists and delimited strings
+        set_ac = json.dumps({"mode": "set_match", "expected": ["A", "C"]})
+        self.assertTrue(grade_answer("A, C", set_ac, False))
+        self.assertTrue(grade_answer(r"\boxed{A, C}", set_ac, False))
+        self.assertTrue(grade_answer("A and C", set_ac, False))
+        self.assertTrue(grade_answer('["A", "C"]', set_ac, False))
+        self.assertFalse(grade_answer("C", set_ac, False))
+        self.assertFalse(grade_answer("A, B, C", set_ac, False))
+
+        # 4. json_state preserves single-letter A string values cleanly
+        js_a = json.dumps({"mode": "json_state", "expected": {"choice": "A"}})
+        self.assertTrue(grade_answer('{"choice": "A"}', js_a, False))
+        self.assertFalse(grade_answer('{"choice": "The"}', js_a, False))
+        self.assertFalse(grade_answer('{"choice": ""}', js_a, False))
+
+        # 5. Normal English article invariance remains intact
+        self.assertTrue(grade_answer("the cat", "cat", False))
+        self.assertTrue(grade_answer("a cat", "the cat", False))
+        self.assertTrue(grade_answer("A cat", "cat", False))
+        self.assertTrue(grade_answer("An apple", "apple", False))
+        self.assertTrue(grade_answer("the Paris agreement", "Paris agreement", False))
+        self.assertTrue(grade_answer("a t-shirt", "t-shirt", False))
+        self.assertTrue(grade_answer("a can of beans", "can of beans", False))
+        self.assertFalse(grade_answer("a cat", "the dog", False))
 
 
 if __name__ == "__main__":

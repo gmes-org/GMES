@@ -18,7 +18,14 @@ if str(_REPO_ROOT) not in sys.path:
 from gmes import sha256_bytes, write_json
 from gmes.readers import is_abstention_text
 
-_ARTICLES_RE = re.compile(r"\b(?:a|an|the)\b", re.I)
+_A_SKIP_FOLLOW = (
+    r"(?:(?:and|or|is|was|are|were|been|has|have|had|would|should|"
+    r"could|did|does|of|in|on|at|to|for|with|by|from|as|than|then|vs|versus)\b|[a-z](?![\w\-]))"
+)
+_ARTICLES_RE = re.compile(
+    rf"(?<![\w\-/])(?:(?:an|the)(?=[^\S\r\n]+[^\W_])|a(?=[^\S\r\n]+(?!{_A_SKIP_FOLLOW})[^\W_]))",
+    re.I,
+)
 _NON_DEC_DOT_RE = re.compile(r"(?<!\d)\.(?!\d)")
 _PUNCT_RE = re.compile(r"[^\w\s.\-]", re.UNICODE)
 _WS_RE = re.compile(r"\s+")
@@ -135,9 +142,10 @@ def unwrap_boxed(text: str) -> str:
 
 
 def normalize_text(text: str) -> str:
-    s = _PUNCT_RE.sub(" ", (text or "").strip().casefold())
-    s = _NON_DEC_DOT_RE.sub(" ", s)
+    s = (text or "").strip().casefold()
     s = _ARTICLES_RE.sub(" ", s)
+    s = _PUNCT_RE.sub(" ", s)
+    s = _NON_DEC_DOT_RE.sub(" ", s)
     return _WS_RE.sub(" ", s).strip()
 
 
