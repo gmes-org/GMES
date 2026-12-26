@@ -9,25 +9,19 @@ import random
 import re
 from typing import Any
 
-from . import DISPOSITIONS, ERROR_DISPOSITIONS, GRADER_KINDS, sha256_bytes
+from . import DISPOSITIONS, ERROR_DISPOSITIONS, GRADER_KINDS, sha256_bytes, write_json
 from .readers import is_abstention_text
 
 LABELS = "ABCDEFGH"
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def create_blind_packet(
-    read_dirs: list[Path], cohort_path: Path, gold_path: Path, out_dir: Path
-) -> dict[str, Any]:
+def create_blind_packet(read_dirs: list[Path], cohort_path: Path, gold_path: Path, out_dir: Path) -> dict[str, Any]:
     """Permute compared reader outputs into a sealed blind packet + withheld `key.private.json`."""
     if not 2 <= len(read_dirs) <= len(LABELS):
         raise ValueError(f"Blinding requires 2 to {len(LABELS)} read directories")
-
     receipts = [json.loads((d / "receipt.json").read_text(encoding="utf-8")) for d in read_dirs]
-    sigs = {
-        (r["cohort_id"], r["track"], r["reader_profile_sha256"], r["n_assigned"], r["dataset_sha256"], r["manifest_sha256"])
-        for r in receipts
-    }
+    sigs = {(r["cohort_id"], r["track"], r["reader_profile_sha256"], r["n_assigned"], r["dataset_sha256"], r["manifest_sha256"]) for r in receipts}
     if len(sigs) != 1:
         raise ValueError("Compared runs must match cohort, track, dataset, manifest, reader profile, and n_assigned")
     cohort_id, track, reader_sha, _, _, _ = next(iter(sigs))
@@ -38,17 +32,12 @@ def create_blind_packet(
     if len(set(names)) != len(names):
         names = [f"{r['system']['name']}#{i + 1}" for i, r in enumerate(receipts)]
     sys_dirs = {name: str(d.resolve()) for name, d in zip(names, read_dirs)}
-    ans_maps = {
-        name: {a["case_id"]: a for a in json.loads((d / "answers.json").read_text(encoding="utf-8"))}
-        for name, d in zip(names, read_dirs)
-    }
+    ans_maps = {n: {a["case_id"]: a for a in json.loads((d / "answers.json").read_text(encoding="utf-8"))} for n, d in zip(names, read_dirs)}
     envs = {e["case_id"]: e for e in (json.loads(ln) for ln in cohort_path.read_text(encoding="utf-8").splitlines() if ln.strip())}
     golds = {g["case_id"]: g for g in json.loads(gold_path.read_text(encoding="utf-8"))}
 
-    rng = random.SystemRandom()
-    cids = list(envs)
+    rng, cids, labels = random.SystemRandom(), list(envs), list(LABELS[: len(names)])
     rng.shuffle(cids)
-    labels = list(LABELS[: len(names)])
     items, key_items = [], []
     for idx, cid in enumerate(cids, start=1):
         iid, order, gold = f"item_{idx:04d}", list(names), golds[cid]
@@ -64,19 +53,16 @@ def create_blind_packet(
             "dispositions": {s: ans_maps[s][cid]["disposition"] for s in order},
         })
 
-    packet = {
+    p_path = out_dir / "blind_packet.json"
+    write_json(p_path, {
         "schema_version": "gmes.blind_packet.v1", "cohort_id": cohort_id, "track": track,
         "reader_profile_sha256": reader_sha, "labels": labels, "items": items,
-    }
-    out_dir.mkdir(parents=True, exist_ok=True)
-    p_path = out_dir / "blind_packet.json"
-    p_path.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    }, ensure_ascii=False)
     p_sha = sha256_bytes(p_path.read_bytes())
-    key_obj = {
+    write_json(out_dir / "key.private.json", {
         "packet_sha256": p_sha, "cohort_id": cohort_id, "track": track, "systems": names,
         "read_dirs": [sys_dirs[n] for n in names], "system_read_dirs": sys_dirs, "items": key_items,
-    }
-    (out_dir / "key.private.json").write_text(json.dumps(key_obj, indent=2) + "\n", encoding="utf-8", newline="\n")
+    })
     return {"packet_sha256": p_sha, "items": len(items), "labels": labels}
 
 
@@ -102,8 +88,7 @@ def commit_verdict(verdict_path: Path, out_path: Path) -> dict[str, Any]:
         "grader_lab": verdict["grader_lab"], "verdict_sha256": sha256_bytes(raw),
         "committed_utc": datetime.now(timezone.utc).isoformat(),
     }
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(commit, indent=2) + "\n", encoding="utf-8", newline="\n")
+    write_json(out_path, commit)
     return commit
 
 
@@ -132,17 +117,12 @@ def _load_checked_verdict(vp: Path, p_sha: str, want_ids: set[str], want_labels:
 
 
 def reconcile_and_unblind(
-    blind_dir: Path,
-    verdict_paths: list[Path],
-    *,
-    commit_paths: list[Path] = (),
-    adjudicated_path: Path | None = None,
-    out_path: Path | None = None,
+    blind_dir: Path, verdict_paths: list[Path], *, commit_paths: list[Path] = (),
+    adjudicated_path: Path | None = None, out_path: Path | None = None,
 ) -> dict[str, Any]:
     """Verify SHA-256 pre-commitments, compute inter-rater agreement, and unblind ITT dispositions."""
     p_bytes = (blind_dir / "blind_packet.json").read_bytes()
-    p_sha = sha256_bytes(p_bytes)
-    packet = json.loads(p_bytes.decode("utf-8"))
+    p_sha, packet = sha256_bytes(p_bytes), json.loads(p_bytes.decode("utf-8"))
     key = json.loads((blind_dir / "key.private.json").read_text(encoding="utf-8"))
     if key["packet_sha256"] != p_sha:
         raise ValueError("key.private.json packet_sha256 mismatch")
@@ -199,8 +179,7 @@ def reconcile_and_unblind(
         inter_rater = {
             "graders": [f"{v['grader_lab']}:{v['grader_id']}" for v in loaded],
             "raw_agreement": round((n_cells - len(diffs)) / n_cells, 4) if n_cells else 1.0,
-            "cohens_kappa": round(sum(kappas) / len(kappas), 4) if kappas else 1.0,
-            "disagreements": len(diffs),
+            "cohens_kappa": round(sum(kappas) / len(kappas), 4) if kappas else 1.0, "disagreements": len(diffs),
         }
         if diffs and adjudicated_path is None:
             raise ValueError(f"{len(diffs)} unresolved grading disagreements; supply --adjudicated: {diffs[:5]}")
@@ -221,24 +200,18 @@ def reconcile_and_unblind(
                 disp = pre_disp
             else:
                 ok = bool(v_map[iid][lab])
-                if is_abs:
-                    disp = "abstained_correct" if ok else "abstained_false_positive"
-                elif ok:
-                    disp = "scored_correct"
-                elif is_abstention_text(pkt_ans[iid][lab] or ""):
-                    disp = "abstained_missed"
-                else:
-                    disp = "scored_incorrect"
+                disp = ("abstained_correct" if ok else "abstained_false_positive") if is_abs else (
+                    "scored_correct" if ok else ("abstained_missed" if is_abstention_text(pkt_ans[iid][lab] or "") else "scored_incorrect")
+                )
             per_system[sys_name]["cases"][cid] = disp
             per_system[sys_name]["dispositions"][disp] += 1
 
     graded = {
-        "cohort_id": key["cohort_id"], "track": key["track"], "packet_sha256": p_sha,
-        "read_dirs": key["read_dirs"],
+        "cohort_id": key["cohort_id"], "track": key["track"], "packet_sha256": p_sha, "read_dirs": key["read_dirs"],
         "system_read_dirs": key.get("system_read_dirs") or dict(zip(key["systems"], key["read_dirs"])),
         "abs_count": sum(1 for k in key["items"] if k["is_abstention"]),
         "distinct_labs": distinct_labs, "all_committed": bool(commits and verified_commits == len(loaded)),
         "inter_rater": inter_rater, "systems": per_system,
     }
-    (out_path or (blind_dir / "graded.json")).write_text(json.dumps(graded, indent=2) + "\n", encoding="utf-8", newline="\n")
+    write_json(out_path or (blind_dir / "graded.json"), graded)
     return graded

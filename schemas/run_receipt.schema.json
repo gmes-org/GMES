@@ -93,7 +93,8 @@
         "max_bytes": { "type": "integer", "minimum": 1 },
         "mean_context_bytes": { "type": "number", "minimum": 0 },
         "truncated_cases": { "type": "integer", "minimum": 0 },
-        "mean_tool_calls": { "type": "number", "minimum": 0 }
+        "mean_tool_calls": { "type": "number", "minimum": 0 },
+        "mean_reader_turns": { "type": "number", "minimum": 0 }
       }
     },
     "dispositions": {

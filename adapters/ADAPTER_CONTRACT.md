@@ -8,9 +8,18 @@ This contract is language-agnostic (Python, Go, Rust, Node.js, or compiled binar
 sequenceDiagram
     participant K as GMES Microkernel (gmes/runner.py)
     participant A as User-Space Adapter Process
-    K->>A: Line 1: {"op":"ingest","track":"1A|1B|2","turns":[...]}
-    Note right of K: No question, no query_date, no case_id
-    A-->>K: Line 1: {"ok":true,"version":"...","ingest_ms":14.2,"ingest_usd":0.0}
+    alt Stage 1A: Single-Shot Ingest (Default)
+        K->>A: {"op":"ingest","track":"1A|1B|2","turns":[...]}
+        Note right of K: No question, no query_date, no case_id
+        A-->>K: {"ok":true,"version":"...","ingest_ms":14.2,"ingest_usd":0.0}
+    else Stage 1B: Streaming Batched Ingest (--ingest-batch-size N, BEAM 1M-10M)
+        loop Chunks of <= N turns (still zero question / query_date / case_id)
+            K->>A: {"op":"ingest_batch","track":"1A|1B|2","batch_index":0,"turns":[...]}
+            A-->>K: {"ok":true,"ingest_ms":2.1,"ingest_usd":0.0}
+        end
+        K->>A: {"op":"ingest_done","track":"1A|1B|2","total_batches":K,"total_turns":T}
+        A-->>K: {"ok":true,"version":"...","ingest_ms":4.5,"ingest_usd":0.0}
+    end
     alt Track 1A (Turn Ranking)
         K->>A: Line 2: {"op":"query","question":"...","query_date":"...","max_items":10,"max_bytes":16000}
         A-->>K: Line 2: {"ok":true,"ranked_turn_ids":["s000t000",...],"search_ms":1.8}
@@ -66,6 +75,34 @@ The adapter ingests all turns until fully searchable (including any background c
   "ingest_usd": 0.0
 }
 ```
+
+### Streaming Batched Ingestion (`--ingest-batch-size N`)
+
+For ultra-long histories (`BEAM 1M` to `BEAM 10M`), passing `--ingest-batch-size N` (`N >= 1`) to `gmes run` streams turns incrementally in fixed-size chunks instead of one giant JSON line, keeping adapter memory bounded while preserving physical causal isolation (still zero `question`, `query_date`, or `case_id`):
+
+```json
+{"op": "ingest_batch", "track": "2", "batch_index": 0, "turns": [ ... up to N turns ... ]}
+```
+
+Adapter per-batch reply (all cost/latency counters are summed across batches plus `ingest_done`):
+
+```json
+{"ok": true, "ingest_ms": 2.1, "ingest_llm_tokens": 0, "ingest_embedding_calls": 0, "ingest_usd": 0.0}
+```
+
+After the final batch, the kernel sends:
+
+```json
+{"op": "ingest_done", "track": "2", "total_batches": 4, "total_turns": 1000}
+```
+
+Adapter finalization reply (MUST include non-empty `"version"`):
+
+```json
+{"ok": true, "version": "my-engine-1.0.0", "ingest_ms": 3.4, "ingest_llm_tokens": 0, "ingest_embedding_calls": 0, "ingest_usd": 0.0}
+```
+
+Single-shot `ingest` remains the default when `--ingest-batch-size 0` (omitted), preserving 100% backwards compatibility with Milestone 1 adapters.
 
 ---
 
@@ -127,18 +164,20 @@ After Stage 1 `ok: true`, the runner sends:
 {"op": "list_tools"}
 ```
 
-The adapter replies with its read-only memory tool catalog:
+The adapter replies with its read-only memory tool catalog (unique tool names; if `read_only` is included it MUST be `true` or the kernel fails the case with `tool_violation`):
 
 ```json
 {
   "ok": true,
   "tools": [
-    {"name": "search", "description": "Search ingested memory by keywords"}
+    {"name": "search", "read_only": true, "description": "Search ingested memory by keywords"},
+    {"name": "timeline", "read_only": true, "description": "Return chronological session headers"},
+    {"name": "inspect_session", "read_only": true, "description": "Read turns from one session ID"}
   ]
 }
 ```
 
-The runner then executes bounded read-only tool rounds (default `max_turns <= 6`, `max_tool_calls <= 12`, `max_cumulative_memory_bytes <= 24000`):
+The runner then executes bounded read-only tool rounds (default `max_turns <= 6`, `max_tool_calls <= 12`, `max_cumulative_memory_bytes <= 24000`). When `--reader-backend` is passed to `gmes run --track 2`, the cohort-locked reader interactively drives each turn under strict native-tool sterility (emitting JSON `tool_call` or `answer` actions validated against the declared allowlist) and directly writes `outputs.jsonl`, `reader_profile.json`, `answers.json`, and `receipt.json` ready for `gmes blind`:
 
 ```json
 {

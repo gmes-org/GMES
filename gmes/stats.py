@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from . import ERROR_DISPOSITIONS, PROTOCOL_VERSION
+from . import ERROR_DISPOSITIONS, PROTOCOL_VERSION, write_json
 
 Z95 = 1.959963984540054
 CORRECT_BUCKETS = frozenset({"scored_correct", "abstained_correct"})
@@ -147,8 +147,7 @@ def build_report(graded_path: Path, out_dir: Path, *, unseen_verified: bool = Fa
         "confirmatory": confirmatory, "inter_rater": graded.get("inter_rater"),
         "systems": sys_rows, "pairwise": pairwise,
     }
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    write_json(out_dir / "report.json", report)
 
     banner = (
         "CONFIRMATORY"

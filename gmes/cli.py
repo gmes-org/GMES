@@ -52,7 +52,13 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
     r.add_argument("--max-turns", type=int, default=DEFAULT_MAX_TURNS)
     r.add_argument("--max-tool-calls", type=int, default=DEFAULT_MAX_TOOL_CALLS)
-    r.add_argument("--max-active-bytes", type=int, default=None)
+    r.add_argument("--max-active-bytes", "--max-tool-bytes", dest="max_active_bytes", type=int, default=None)
+    r.add_argument("--ingest-batch-size", type=int, default=0)
+    r.add_argument("--reader-backend", choices=BACKENDS, default=None)
+    r.add_argument("--reader-model", default="mock-grounded-v1")
+    r.add_argument("--reader-provider", default=None)
+    r.add_argument("--reader-reasoning-effort", choices=REASONING_EFFORTS, default=None)
+    r.add_argument("--reader-max-tokens", type=int, default=1024)
     r.add_argument("--timeout", type=float, default=300.0)
     r.add_argument("--out", type=Path, required=True)
 
@@ -107,6 +113,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             prior_exposure_declared=a.prior_exposure_declared, cost_metered=not a.unmetered_cost,
             timeout_s=a.timeout, max_items=a.max_items, max_bytes=a.max_bytes,
             max_turns=a.max_turns, max_tool_calls=a.max_tool_calls, max_active_bytes=a.max_active_bytes,
+            ingest_batch_size=a.ingest_batch_size, reader_backend=a.reader_backend, reader_model=a.reader_model,
+            reader_provider=a.reader_provider, reader_max_tokens=a.reader_max_tokens,
+            reader_reasoning_effort=a.reader_reasoning_effort,
         )
         print(json.dumps({"system": res["system"]["name"], "track": res["track"], "dispositions": res["dispositions"], "anchor_ms": res["hardware"]["calibration_anchor_ms"]}))
     elif a.cmd == "read":

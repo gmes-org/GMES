@@ -41,6 +41,8 @@ jobs:
           python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-1b-a --out tmp/run_1b_a
           python -m gmes run --cohort tmp/ci_cohort.jsonl --track 1B --adapter "python adapters/bm25_packer_track1b.py" --name bm25-1b-b --out tmp/run_1b_b
           python -m gmes run --cohort tmp/ci_cohort.jsonl --track 2 --adapter "python adapters/mock_active_track2.py" --name active-2 --out tmp/run_2
+          python -m gmes run --cohort tmp/ci_cohort.jsonl --track 2 --ingest-batch-size 2 --reader-backend mock --adapter "python adapters/mock_active_track2.py" --name active-2-live --out tmp/run_2_live
+          test -f tmp/run_2_live/answers.json && test -f tmp/run_2_live/reader_profile.json
           python -m gmes read --run tmp/run_1b_a --cohort tmp/ci_cohort.jsonl --backend mock --out tmp/read_a
           python -m gmes read --run tmp/run_1b_b --cohort tmp/ci_cohort.jsonl --backend mock --out tmp/read_b
           python -m gmes blind --reads tmp/read_a tmp/read_b --cohort tmp/ci_cohort.jsonl --gold tmp/ci_cohort.gold.private.json --out tmp/blind

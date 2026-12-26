@@ -26,13 +26,7 @@ DISPOSITIONS = (
     "pending_grade",
 )
 ERROR_DISPOSITIONS = frozenset(
-    {
-        "timeout",
-        "transport_error",
-        "truncated_max_tokens",
-        "budget_violation",
-        "tool_violation",
-    }
+    {"timeout", "transport_error", "truncated_max_tokens", "budget_violation", "tool_violation"}
 )
 
 
@@ -43,6 +37,20 @@ def sha256_bytes(data: bytes) -> str:
 def sha256_json(obj: Any) -> str:
     canonical = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256_bytes(canonical.encode("utf-8"))
+
+
+def stream_sha256(path: Path, chunk_bytes: int = 1024 * 1024) -> tuple[str, int]:
+    digest, size = hashlib.sha256(), 0
+    with path.open("rb") as fh:
+        while chunk := fh.read(chunk_bytes):
+            digest.update(chunk)
+            size += len(chunk)
+    return digest.hexdigest(), size
+
+
+def write_json(path: Path, obj: Any, *, ensure_ascii: bool = True) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=2, ensure_ascii=ensure_ascii) + "\n", encoding="utf-8", newline="\n")
 
 
 def runner_sha256() -> str:

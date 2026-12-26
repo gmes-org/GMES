@@ -53,7 +53,7 @@ GMES separates memory evaluation into three non-overlapping tracks defined norma
 | :--- | :--- | :--- | :--- |
 | **Track 1A: Passive Turn Ranking** | Ordered list of up to `K` canonical source turn IDs (default `K = 10`), formatted identically by the kernel. | `<= 16,000` UTF-8 bytes, `0` reader tool calls. | Ready (`Milestone 1+`) |
 | **Track 1B: Passive Native Context** | Ordered list of system-assembled `items` (`text` plus optional `session`, `date`, `kind`) such as session packs, timelines, graph facts, summaries, or skills. | `<= 16,000` UTF-8 bytes inclusive of kernel headers, `0` reader tool calls. | Ready (`Milestone 1+`) |
-| **Track 2: Bounded Active Memory** | Multi-turn read-only memory tool calls (`list_tools` -> `tool_call`) over the same JSONL subprocess contract. | `<= 6` turns, `<= 12` tool calls, `<= 24,000` cumulative raw UTF-8 bytes. | Deterministic probe driver ready (`Milestone 1+`); interactive reader-driven multi-turn loop scheduled for `Milestone 2`. |
+| **Track 2: Bounded Active Memory** | Multi-turn read-only memory tool calls (`list_tools` -> `tool_call`) over the same JSONL subprocess contract (supports streaming `ingest_batch` / `ingest_done`). | `<= 6` turns, `<= 12` tool calls, `<= 24,000` cumulative raw UTF-8 bytes. | Ready (`Milestone 2`: interactive reader-driven read-only tool loop via `--reader-backend` + deterministic probe driver). |
 
 ---
 
