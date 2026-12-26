@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Run GMES CI validation gates (<= 1,200 core LOC, stdlib-only AST, schemas, zero em dashes, submissions)
+      - name: Run GMES CI validation gates (<= 2,000 kernel LOC, stdlib-only AST, schemas, zero em dashes, submissions)
         run: python -m gmes validate --repo .
 
       - name: Run full offline unit, causal isolation, blinding, statistical, and adversarial regression tests

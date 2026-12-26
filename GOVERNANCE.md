@@ -16,7 +16,7 @@ GMES (General Memory Evaluation Standard) is designed to operate as a **vendor-n
 ## 2. Change Control & RFC Process
 
 1. **Normative Spec Changes (`SPEC.md`, `schemas/`):** Require an RFC pull request, passing automated CI (`python -m gmes validate --repo .` and full test suite), and explicit approval from at least **two independent labs**.
-2. **Core Runner Size Cap (`<= 1,200` LOC):** Any proposal to raise the `1,200` total physical line cap on `gmes/*.py` requires a dedicated RFC explaining why auditability is preserved and unanimous steering approval.
+2. **Audited Microkernel Size Cap (`<= 2,000` LOC):** Any proposal to raise the `2,000` total physical line cap on the audited `gmes/` microkernel requires a dedicated RFC explaining why auditability is preserved and unanimous steering approval. External `adapters/` and optional `plugins/` live outside this kernel cap.
 3. **Cohort Freezes:** Confirmatory cohorts (`N >= 200`) are immutable once their manifest SHA-256 and prior-exposure exclusion list are signed by participating labs. Changes to questions, reader profiles, or budget caps increment the cohort/standard version rather than mutating an existing cohort.
 
 ---

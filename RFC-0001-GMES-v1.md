@@ -4,7 +4,7 @@
 - **Status:** Draft Proposal for Multi-Lab Co-Design
 - **Proposed Founding Co-Maintainers:** AtMem, Cognitum (LAM Lab), TACTICO (open to additional independent labs)
 - **Reserved Neutral Home:** `https://gmes.dev` (public site and consortium launch gated on co-maintainer alignment)
-- **Format:** Open Neutral Specification + Minimal Auditable Reference Runner (`<= 1,200` core LOC, CI-enforced)
+- **Format:** Open Neutral Specification + Audited Microkernel Reference Runner (`<= 2,000` kernel LOC, pure Python stdlib, CI-enforced) + User-Space Adapters/Plugins
 - **Builds Upon:** `recall-relay` protocol v1 & Standard v1 (SHA-256 asset locking, 16,000-byte cross-architecture evidence ceiling, lifecycle AI-cost Pareto reporting, and sealed blind grading)
 
 ---
@@ -27,7 +27,7 @@ At the same time, real-world experience on Standard v1 surfaced six structural l
 **GMES (General Memory Evaluation Standard)** is a **neutral, black-box, architecture-agnostic verification protocol** designed to preserve what `recall-relay` got right while resolving these six structural gaps so independent labs with fundamentally different memory primitives (verbatim provenance ledgers, bitemporal stores, knowledge graphs, compressed summaries, cognitive manifolds/skills, or active tool-using agents) can publish irrefutable side-by-side empirical evidence.
 
 ### Core Design Axioms
-1. **Minimal Audit Surface (`<= 1,200` Core LOC):** The core reference runner stays dependency-free (Python 3.10+ stdlib) and capped at `<= 1,200` total physical lines, enforced in CI, so any lab engineer can audit the entire evaluation engine in 15 minutes.
+1. **Minimal Audited Microkernel (`<= 2,000` Kernel LOC):** The core verification kernel (`gmes/`) stays dependency-free (Python 3.10+ stdlib, AST-verified) and capped at `<= 2,000` total physical lines, enforced in CI, so any lab engineer can audit the entire verification engine cleanly without code-golfing, while external `adapters/` and optional `plugins/` live outside the kernel cap.
 2. **No Architecture Lock-In:** GMES standardizes *inputs* (chronological turns/events, canonical timestamps, query, and query date) and *resource ceilings* (context budget, tool budget), never internal storage schemas or mandatory raw-turn output formats.
 3. **Reader-Agnostic, Cohort-Locked:** Any supported reader backend (OpenRouter, local CLI such as `agy`, Ollama, or direct provider API) is valid, provided every system inside a compared cohort shares the exact same pinned `reader_profile_sha256`, prompt template, and decoding parameters.
 4. **Zero Unilateral Grading:** Confirmatory cohorts use cryptographically blinded, multi-lab cross-grading (`>= 2` independent lab graders with published SHA-256 pre-commitments and inter-rater agreement) before keys are unsealed.

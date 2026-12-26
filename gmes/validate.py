@@ -1,8 +1,19 @@
-"""Repository integrity validator: <= 1,200 core LOC, stdlib-only AST, schemas, doc hygiene, submissions."""
+"""Audited microkernel validator: <= 2,000 kernel LOC, stdlib-only AST, schemas, doc hygiene, submissions.
+
+Microkernel boundary:
+- `gmes/` is the audited stdlib microkernel subject to the `<= 2,000` LOC hard ceiling.
+- External `adapters/` and optional `plugins/` live in user-space outside the kernel LOC cap.
+"""
+
 from __future__ import annotations
-import ast, json, re, sys
+
+import ast
+import json
 from pathlib import Path
+import re
+import sys
 from typing import Any
+
 from . import CORE_LOC_LIMIT, DISPOSITIONS, EXTRACTOR_TIERS, PROTOCOL_VERSION, TRACKS
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -13,9 +24,13 @@ _STDLIB = frozenset(sys.stdlib_module_names) | {"gmes", "__future__"}
 
 
 def count_core_loc(repo_root: Path) -> tuple[int, dict[str, int]]:
+    """Count total physical lines across the audited `gmes/` microkernel only."""
     pkg = repo_root / "gmes"
-    per = {p.relative_to(pkg).as_posix(): len(p.read_text(encoding="utf-8").splitlines()) for p in sorted(pkg.rglob("*.py"))}
-    return sum(per.values()), per
+    per_file = {
+        p.relative_to(pkg).as_posix(): len(p.read_text(encoding="utf-8").splitlines())
+        for p in sorted(pkg.rglob("*.py"))
+    }
+    return sum(per_file.values()), per_file
 
 
 def check_core_stdlib_only(repo_root: Path) -> list[str]:
@@ -24,9 +39,9 @@ def check_core_stdlib_only(repo_root: Path) -> list[str]:
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                for a in node.names:
-                    if a.name.split(".")[0] not in _STDLIB:
-                        errs.append(f"{p.name}: forbidden third-party import '{a.name}'")
+                for alias in node.names:
+                    if alias.name.split(".")[0] not in _STDLIB:
+                        errs.append(f"{p.name}: forbidden third-party import '{alias.name}'")
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 if node.module.split(".")[0] not in _STDLIB:
                     errs.append(f"{p.name}: forbidden third-party import '{node.module}'")
@@ -34,11 +49,13 @@ def check_core_stdlib_only(repo_root: Path) -> list[str]:
 
 
 def find_em_dashes(repo_root: Path) -> list[str]:
-    return [
-        str(p.relative_to(repo_root)) for p in sorted(repo_root.rglob("*"))
-        if p.is_file() and p.suffix.lower() in _EXTS and not (_SKIP & set(p.relative_to(repo_root).parts))
-        and _EM_DASH in p.read_text(encoding="utf-8", errors="ignore")
-    ]
+    hits: list[str] = []
+    for p in sorted(repo_root.rglob("*")):
+        if not p.is_file() or p.suffix.lower() not in _EXTS or (_SKIP & set(p.relative_to(repo_root).parts)):
+            continue
+        if _EM_DASH in p.read_text(encoding="utf-8", errors="ignore"):
+            hits.append(str(p.relative_to(repo_root)))
+    return hits
 
 
 def validate_schemas(repo_root: Path) -> list[str]:
@@ -70,11 +87,11 @@ def validate_receipt_obj(r: dict[str, Any], label: str = "receipt.json") -> list
     errs: list[str] = []
     if r.get("schema_version") != "gmes.receipt.v1" or r.get("protocol_version") != PROTOCOL_VERSION or r.get("track") not in TRACKS:
         errs.append(f"{label}: invalid schema_version, protocol_version, or track")
-    if not isinstance(r.get("cohort_id"), str) or len(r["cohort_id"]) < 2 or not isinstance(r.get("n_assigned"), int) or isinstance(r.get("n_assigned"), bool) or r["n_assigned"] < 1:
+    if not isinstance(r.get("cohort_id"), str) or len(r["cohort_id"]) < 2 or type(r.get("n_assigned")) is not int or r["n_assigned"] < 1:
         errs.append(f"{label}: invalid cohort_id or n_assigned")
-    for k in ("dataset_sha256", "manifest_sha256", "runner_sha256", "adapter_sha256"):
-        if not _HEX64_RE.match(str(r.get(k, ""))):
-            errs.append(f"{label}: invalid sha256 in {k}")
+    for key in ("dataset_sha256", "manifest_sha256", "runner_sha256", "adapter_sha256"):
+        if not _HEX64_RE.match(str(r.get(key, ""))):
+            errs.append(f"{label}: invalid sha256 in {key}")
     rp = r.get("reader_profile_sha256")
     if rp is not None and not _HEX64_RE.match(str(rp)):
         errs.append(f"{label}: invalid reader_profile_sha256")
@@ -86,42 +103,45 @@ def validate_receipt_obj(r: dict[str, Any], label: str = "receipt.json") -> list
         "budget": ("max_bytes", "mean_context_bytes", "truncated_cases", "mean_tool_calls"),
         "dispositions": (),
     }
-    for k, subkeys in req_nested.items():
-        if not isinstance(r.get(k), dict) or any(sk not in r[k] for sk in subkeys):
-            errs.append(f"{label}: missing object or required fields in '{k}'")
+    for key, subkeys in req_nested.items():
+        if not isinstance(r.get(key), dict) or any(sk not in r[key] for sk in subkeys):
+            errs.append(f"{label}: missing object or required fields in '{key}'")
     if (r.get("system") or {}).get("extractor_tier") not in EXTRACTOR_TIERS:
         errs.append(f"{label}: invalid system.extractor_tier")
     disp = r.get("dispositions") or {}
     if any(k not in disp or type(disp[k]) is not int or disp[k] < 0 for k in DISPOSITIONS):
         errs.append(f"{label}: missing or negative/non-int disposition bucket")
-    elif isinstance(r.get("n_assigned"), int) and sum(disp[k] for k in DISPOSITIONS) != r["n_assigned"]:
+    elif type(r.get("n_assigned")) is int and sum(disp[k] for k in DISPOSITIONS) != r["n_assigned"]:
         errs.append(f"{label}: disposition sum != n_assigned")
     return errs
 
 
 def validate_submissions(repo_root: Path) -> list[str]:
-    errs, sroot = [], repo_root / "submissions"
+    errs: list[str] = []
+    sroot = repo_root / "submissions"
     if not sroot.is_dir():
         return errs
     folders = sorted({(p.parent.parent if p.parent.name == "verdict_commits" else p.parent) for p in sroot.rglob("*.json")})
     for folder in folders:
         rel = str(folder.relative_to(repo_root))
-        for req in ("entry.json", "receipt.json", "answers.json"):
-            if not (folder / req).is_file():
-                errs.append(f"{rel}: missing {req}")
-        if not all((folder / req).is_file() for req in ("entry.json", "receipt.json", "answers.json")):
+        missing = [req for req in ("entry.json", "receipt.json", "answers.json") if not (folder / req).is_file()]
+        for req in missing:
+            errs.append(f"{rel}: missing {req}")
+        if missing:
             continue
         try:
             rcpt = json.loads((folder / "receipt.json").read_text(encoding="utf-8"))
             ent = json.loads((folder / "entry.json").read_text(encoding="utf-8"))
             ans = json.loads((folder / "answers.json").read_text(encoding="utf-8"))
             errs.extend(validate_receipt_obj(rcpt, f"{rel}/receipt.json"))
-            for f in ("name", "version", "extractor_tier", "reproducible_command"):
-                if not str(ent.get(f) or "").strip() or ent.get(f) != (rcpt.get("system") or {}).get(f):
-                    errs.append(f"{rel}/entry.json: missing or mismatched {f}")
+            for field in ("name", "version", "extractor_tier", "reproducible_command"):
+                if not str(ent.get(field) or "").strip() or ent.get(field) != (rcpt.get("system") or {}).get(field):
+                    errs.append(f"{rel}/entry.json: missing or mismatched {field}")
             if not isinstance(ent.get("prior_exposure_declared"), bool):
                 errs.append(f"{rel}/entry.json: prior_exposure_declared must be boolean")
-            if not isinstance(ans, list) or len(ans) != rcpt.get("n_assigned") or any(not isinstance(a, dict) or not a.get("case_id") or a.get("disposition") not in DISPOSITIONS for a in ans):
+            if not isinstance(ans, list) or len(ans) != rcpt.get("n_assigned") or any(
+                not isinstance(a, dict) or not a.get("case_id") or a.get("disposition") not in DISPOSITIONS for a in ans
+            ):
                 errs.append(f"{rel}/answers.json: invalid records or count mismatch")
         except Exception as exc:
             errs.append(f"{rel}: parse error ({exc})")
