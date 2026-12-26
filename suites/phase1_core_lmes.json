@@ -9,6 +9,7 @@
   "n_target": 200,
   "abs_quota": 20,
   "prior_exposure_exclusion_required": true,
+  "min_exclusion_labs": 2,
   "tracks_supported": ["1A", "1B", "2"],
   "max_bytes_passive": 16000,
   "max_turns_active": 6,

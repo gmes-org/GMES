@@ -349,6 +349,8 @@ def run_cohort(
     manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.is_file() else {}
     if manifest.get("cohort_sha256") and manifest["cohort_sha256"] != cohort_sha:
         raise ValueError("cohort.jsonl SHA-256 mismatch with manifest.json")
+    if manifest.get("manifest_sha256") and sha256_json({k: v for k, v in manifest.items() if k != "manifest_sha256"}) != manifest["manifest_sha256"]:
+        raise ValueError("manifest.json failed manifest_sha256 integrity check")
 
     cal_ms = measure_calibration_anchor()
     out_dir.mkdir(parents=True, exist_ok=True)
