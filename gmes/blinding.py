@@ -33,7 +33,7 @@ def create_blind_packet(read_dirs: list[Path], cohort_path: Path, gold_path: Pat
         names = [f"{r['system']['name']}#{i + 1}" for i, r in enumerate(receipts)]
     sys_dirs = {name: str(d.resolve()) for name, d in zip(names, read_dirs)}
     ans_maps = {n: {a["case_id"]: a for a in json.loads((d / "answers.json").read_text(encoding="utf-8"))} for n, d in zip(names, read_dirs)}
-    envs = {e["case_id"]: e for e in (json.loads(ln) for ln in cohort_path.read_text(encoding="utf-8").splitlines() if ln.strip())}
+    envs = {e["case_id"]: e for e in (json.loads(ln) for ln in cohort_path.read_text(encoding="utf-8").split("\n") if ln.strip())}
     golds = {g["case_id"]: g for g in json.loads(gold_path.read_text(encoding="utf-8"))}
 
     rng, cids, labels = random.SystemRandom(), list(envs), list(LABELS[: len(names)])

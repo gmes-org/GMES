@@ -95,7 +95,7 @@ def _extract_trajectory_turns(row: dict[str, Any]) -> tuple[list[dict[str, Any]]
 
 def _load_records(source_path: Path) -> list[dict[str, Any]]:
     if source_path.suffix.lower() == ".jsonl":
-        return [json.loads(ln) for ln in source_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        return [json.loads(ln) for ln in source_path.read_text(encoding="utf-8").split("\n") if ln.strip()]
     data = json.loads(source_path.read_text(encoding="utf-8"))
     if not isinstance(data, list):
         raise ValueError("LongMemEval-V2 JSON source must be a list of trajectory records")

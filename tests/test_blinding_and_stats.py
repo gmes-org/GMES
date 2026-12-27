@@ -7,6 +7,7 @@ from gmes.cohort import export_cohort
 from gmes.readers import read_run
 from gmes.runner import run_cohort
 from gmes.stats import build_report, exact_mcnemar_p, holm_bonferroni, newcombe_paired_ci, wilson_ci
+from plugins.converters.longmemeval_v2 import _load_records
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "smoke_dataset.json"
@@ -23,6 +24,29 @@ class TestBlindingAndStats(unittest.TestCase):
         self.assertTrue(0.70 < lo < 0.72 and 0.86 < hi < 0.88)
         plo, phi = newcombe_paired_ci(34, 8, 2, 6)
         self.assertTrue(plo < 0.0 < phi)
+
+    def test_unicode_line_separators_in_chat_text(self) -> None:
+        """Chat text may contain U+2028, U+2029 or U+0085; only a newline ends a JSONL record."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = json.loads(FIXTURE.read_text(encoding="utf-8"))
+            for row in rows:
+                for session in row["haystack_sessions"]:
+                    for msg in session:
+                        msg["content"] += " one\u2028two\u2029three\u0085four"
+            source, cohort = root / "source.json", root / "cohort.jsonl"
+            source.write_text(json.dumps(rows), encoding="utf-8")
+            export_cohort(source, cohort, cohort_id="unicode-v1", n=6, abs_quota=1)
+            cmd = f'"{sys.executable}" "{REPO / "adapters" / "bm25_packer_track1b.py"}"'
+            for name in ("a", "b"):
+                run_cohort(cohort, cmd, root / f"run_{name}", track="1B", system_name=name)
+                read_run(root / f"run_{name}", cohort, root / f"read_{name}", backend="mock")
+            meta = create_blind_packet([root / "read_a", root / "read_b"], cohort, cohort.with_suffix(".gold.private.json"), root / "blind")
+            self.assertEqual(meta["items"], 6)
+
+            records = root / "records.jsonl"
+            records.write_text(json.dumps({"text": "one\u2028two"}, ensure_ascii=False) + "\n", encoding="utf-8")
+            self.assertEqual(_load_records(records), [{"text": "one\u2028two"}])
 
     def test_full_e2e_blind_commit_reconcile_and_tamper_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
