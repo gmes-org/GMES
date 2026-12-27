@@ -9,11 +9,12 @@ submissions/<cohort_id>/<track>/<slug>/
 └── answers.json    # All N_assigned reader outputs with stop_reason, tokens, bytes, read_usd
 ```
 
-Automated CI runs `python -m gmes validate --repo .` and rejects a submission when:
+Automated CI runs `python -m gmes validate --repo .`. For each submission it finds, it checks:
 
-- a required file or field is missing
-- a SHA-256 value is not 64 hexadecimal characters
-- `entry.json` and `receipt.json` disagree on name, version, extractor tier, or command
-- the number of answers or the disposition total does not match `n_assigned`
+- `entry.json`, `receipt.json`, and `answers.json` exist and can be parsed
+- the receipt fields explicitly checked by the validator are present and valid; dataset, manifest, runner, and adapter hashes are checked against the lowercase hexadecimal SHA-256 pattern
+- `reader_profile_sha256` is checked against that pattern if supplied and non-null; the validator also accepts a missing key, although the receipt schema requires the key
+- the entry's name, version, extractor tier, and reproducible command match the receipt, and the entry's `prior_exposure_declared` is a boolean
+- each answer has a nonempty `case_id` and a recognized `disposition`; the answer count and the receipt's disposition total each equal `n_assigned`
 
-CI does not re-run the system, recompute the hashes, or confirm the scores. Reviewers must check those.
+CI does not validate every schema or answer field, re-run the system, recompute the hashes, or confirm scores. Reviewers must check those separately.
