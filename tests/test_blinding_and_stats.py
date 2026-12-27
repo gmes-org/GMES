@@ -37,6 +37,13 @@ class TestBlindingAndStats(unittest.TestCase):
             read_run(root / "run_a", cohort, root / "read_a", backend="mock")
             read_run(root / "run_b", cohort, root / "read_b", backend="mock")
 
+            receipt_path = root / "read_b" / "receipt.json"
+            receipt_text = receipt_path.read_text(encoding="utf-8")
+            receipt_path.write_text(json.dumps({**json.loads(receipt_text), "runner_sha256": "0" * 64}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "runner version"):
+                create_blind_packet([root / "read_a", root / "read_b"], cohort, gold, root / "blind_mixed")
+            receipt_path.write_text(receipt_text, encoding="utf-8")
+
             bdir = root / "blind"
             meta = create_blind_packet([root / "read_a", root / "read_b"], cohort, gold, bdir)
             pkt_text = (bdir / "blind_packet.json").read_text(encoding="utf-8")
