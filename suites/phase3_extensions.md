@@ -14,3 +14,10 @@ GMES decouples core verification mechanics from domain capability modules so par
    - Mode-selective retention under heavy conversational noise and resistance to catastrophic forgetting.
 
 Each module will define a deterministic case generator, blinded rubric, and minimal schema extension without increasing the `<= 2,000` LOC audited microkernel budget.
+
+## Exploratory work
+
+The [correction and recovery pilot](../research/correction-recovery/README.md)
+tests whether a fresh agent can act on an update and preserve other settings.
+It exports static development cases for existing adapters. Its live repair
+experiment runs separately and makes no changes to GMES tracks.
