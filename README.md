@@ -209,7 +209,7 @@ If you use GMES or its reference runner in research or system evaluations, cite 
   title   = {GMES: General Memory Evaluation Standard},
   author  = {{GMES Contributors}},
   year    = {2026},
-  version = {1.0.0-draft},
+  version = {1.0.0a1},
   url     = {https://github.com/gmes-org/gmes},
   license = {Apache-2.0}
 }
