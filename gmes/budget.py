@@ -54,7 +54,7 @@ def format_item_bytes(item: dict[str, Any]) -> bytes:
             raise BudgetViolationError(f"Item field '{opt}' must be string or null")
     labels = [item.get("session"), item.get("date"), item.get("kind") or "memory"]
     head = " | ".join(str(x) for x in labels if x)
-    return f"[{head}] {item['text']}\n".encode("utf-8")
+    return ("\n  ".join(f"[{head}] {item['text']}".splitlines()) + "\n").encode("utf-8")
 
 
 def raw_items_bytes(items: Any) -> int:
