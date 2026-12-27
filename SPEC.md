@@ -48,6 +48,7 @@ Results from different tracks MUST NEVER be merged into a single comparison tabl
 - **Adapter Output:** `ranked_turn_ids`, an ordered list of at most `K` unique canonical turn IDs (`default K = 10`, strictly drawn from the ingested turns).
 - **Packing:** The kernel formats each selected turn identically as:
   `[s000 | 2023-05-20T08:34:00Z | user] <text>\n`
+  using the same byte encoding as Tracks 1B and 2. Form the complete header and body first. Split on CRLF (one boundary) or LF, CR, VT, FF, FS, GS, RS, NEL, U+2028, or U+2029; do not add an empty segment for a final boundary. Join segments with LF and two ASCII spaces, append one LF, and encode as UTF-8 without Unicode normalization. Thus interior empty lines and leading whitespace inside a continuation are preserved; a single trailing separator is the record terminator. Charge all encoded bytes, including indentation, before
   stopping at `<= 16,000` UTF-8 bytes (with UTF-8 rune-safe and word-safe truncation if a final item crosses the boundary).
 - **Tool Calls:** `0` reader tool calls.
 
