@@ -361,7 +361,7 @@ def read_run(
                 e = json.loads(ln)
                 cohort_ids.append(e["case_id"])
                 env_map[e["case_id"]] = {"case_id": e["case_id"], "question": e["question"], "query_date": e["query_date"]}
-    outputs = [json.loads(ln) for ln in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    outputs = [json.loads(ln) for ln in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").split("\n") if ln.strip()]
     if [o["case_id"] for o in outputs] != cohort_ids:
         raise ValueError("outputs.jsonl case_ids do not match cohort.jsonl")
     receipt = json.loads((run_dir / "receipt.json").read_text(encoding="utf-8"))
