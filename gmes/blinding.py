@@ -21,10 +21,12 @@ def create_blind_packet(read_dirs: list[Path], cohort_path: Path, gold_path: Pat
     if not 2 <= len(read_dirs) <= len(LABELS):
         raise ValueError(f"Blinding requires 2 to {len(LABELS)} read directories")
     receipts = [json.loads((d / "receipt.json").read_text(encoding="utf-8")) for d in read_dirs]
-    sigs = {(r["cohort_id"], r["track"], r["reader_profile_sha256"], r["n_assigned"], r["dataset_sha256"], r["manifest_sha256"]) for r in receipts}
+    if any(not isinstance(digest := r.get("runner_sha256"), str) or not _HEX64.fullmatch(digest) for r in receipts):
+        raise ValueError("Compared runs must have a valid runner version digest")
+    sigs = {(r["cohort_id"], r["track"], r["reader_profile_sha256"], r["n_assigned"], r["dataset_sha256"], r["manifest_sha256"], r["runner_sha256"]) for r in receipts}
     if len(sigs) != 1:
-        raise ValueError("Compared runs must match cohort, track, dataset, manifest, reader profile, and n_assigned")
-    cohort_id, track, reader_sha, _, _, _ = next(iter(sigs))
+        raise ValueError("Compared runs must match cohort, track, dataset, manifest, reader profile, n_assigned, and runner version")
+    cohort_id, track, reader_sha, *_ = next(iter(sigs))
     if not reader_sha:
         raise ValueError("Runs must use a locked reader profile before blinding")
 
