@@ -9,4 +9,11 @@ submissions/<cohort_id>/<track>/<slug>/
 └── answers.json    # All N_assigned reader outputs with stop_reason, tokens, bytes, read_usd
 ```
 
-Automated CI runs `python -m gmes validate --repo .` and rejects any submission with missing fields, hash mismatches, disposition sums not matching `n_assigned`, or unverified claims.
+Automated CI runs `python -m gmes validate --repo .` and rejects a submission when:
+
+- a required file or field is missing
+- a SHA-256 value is not 64 hexadecimal characters
+- `entry.json` and `receipt.json` disagree on name, version, extractor tier, or command
+- the number of answers or the disposition total does not match `n_assigned`
+
+CI does not re-run the system, recompute the hashes, or confirm the scores. Reviewers must check those.
