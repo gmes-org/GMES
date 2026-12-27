@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json, sys, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 from gmes.blinding import commit_verdict, create_blind_packet, reconcile_and_unblind
 from gmes.cohort import export_cohort
 from gmes.readers import read_run
@@ -13,6 +14,36 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "smoke_dataset.json"
 
 
 class TestBlindingAndStats(unittest.TestCase):
+    def test_changed_reader_checkout_stops_before_inference(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cohort = root / "cohort.jsonl"
+            export_cohort(FIXTURE, cohort, cohort_id="identity", n=6, abs_quota=1)
+            cmd = f'"{sys.executable}" "{REPO / "adapters" / "bm25_packer_track1b.py"}"'
+            run_cohort(cohort, cmd, root / "run", track="1B", system_name="Example")
+            for backend in ("mock", "ollama"):
+                with self.subTest(backend=backend), patch("gmes.readers.runner_sha256", return_value="0" * 64), \
+                     patch("gmes.readers._mock_answer") as mock_answer, patch("gmes.readers.call_reader_prompt") as transport:
+                    with self.assertRaisesRegex(ValueError, "runner version"):
+                        read_run(root / "run", cohort, root / "read", backend=backend)
+                    mock_answer.assert_not_called()
+                    transport.assert_not_called()
+                    self.assertFalse((root / "read").exists())
+
+    def test_identical_invalid_runner_ids_cannot_be_compared(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dirs = [root / "a", root / "b"]
+            for d in dirs:
+                d.mkdir()
+            for fields in ({}, *({"runner_sha256": v} for v in (None, "", "x" * 64, "a" * 63, "a" * 64 + "\n", 10**63))):
+                with self.subTest(fields=fields):
+                    for d in dirs:
+                        (d / "receipt.json").write_text(json.dumps(fields), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "runner version"):
+                        create_blind_packet(dirs, root / "cohort", root / "gold", root / "blind")
+                    self.assertFalse((root / "blind").exists())
+
     def test_exact_mcnemar_golden_values(self) -> None:
         self.assertEqual(exact_mcnemar_p(0, 0), 1.0)
         self.assertEqual(exact_mcnemar_p(5, 5), 1.0)
