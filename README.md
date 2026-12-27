@@ -69,7 +69,7 @@ The blind case envelope (`gmes.envelope.v1` in [`schemas/case_envelope.schema.js
 | **`LongMemEval-V2`** | Agent execution trajectories using `system` and `tool` roles | Compatible | **Implemented & Tested** (`gmes convert --suite longmemeval-v2` + [`plugins/graders/deterministic_v2.py`](plugins/graders/deterministic_v2.py)) |
 | **`BEAM` (1M to 10M)** | 1M- to 10M-token multi-session conversations | Compatible | **Implemented & Tested** (streaming `gmes convert --suite beam`, [`plugins/converters/beam.py`](plugins/converters/beam.py) + `--ingest-batch-size`) |
 
-See [`suites/phase1_core_lmes.json`](suites/phase1_core_lmes.json), [`suites/phase2_scale.md`](suites/phase2_scale.md), and [`suites/phase3_extensions.md`](suites/phase3_extensions.md) for the full modular roadmap.
+See [`suites/phase1_core_lmes.json`](suites/phase1_core_lmes.json), [`suites/phase2_scale.md`](suites/phase2_scale.md), and [`suites/phase3_extensions.md`](suites/phase3_extensions.md) for the full modular roadmap. Each dataset has its own license: see [`suites/DATASETS.md`](suites/DATASETS.md).
 
 ---
 
