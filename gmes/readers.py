@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from . import DISPOSITIONS, ERROR_DISPOSITIONS, sha256_json, write_json
+from . import DISPOSITIONS, ERROR_DISPOSITIONS, runner_sha256, sha256_json, write_json
 from .budget import ToolViolationError, approx_tokens
 
 PROMPT_VERSION = "gmes-v1"
@@ -361,10 +361,12 @@ def read_run(
                 e = json.loads(ln)
                 cohort_ids.append(e["case_id"])
                 env_map[e["case_id"]] = {"case_id": e["case_id"], "question": e["question"], "query_date": e["query_date"]}
-    outputs = [json.loads(ln) for ln in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    outputs = [json.loads(ln) for ln in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").split("\n") if ln.strip()]
     if [o["case_id"] for o in outputs] != cohort_ids:
         raise ValueError("outputs.jsonl case_ids do not match cohort.jsonl")
     receipt = json.loads((run_dir / "receipt.json").read_text(encoding="utf-8"))
+    if receipt.get("runner_sha256") != runner_sha256():
+        raise ValueError("Reader runner version does not match retrieval runner")
     answers, disp = [], {k: 0 for k in DISPOSITIONS}
     for row in outputs:
         cid, status, cbytes = row["case_id"], row["status"], row.get("context_bytes", 0)

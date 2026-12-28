@@ -3,7 +3,7 @@
 - **Revision:** 0.2 (Updated following Recall Relay Standard v1, commit `175ba95`)
 - **Status:** Draft Proposal for Multi-Lab Co-Design
 - **Proposed Founding Co-Maintainers:** AtMem, Cognitum (LAM Lab), TACTICO (open to additional independent labs)
-- **Neutral Home:** `https://gmes.dev` | **Neutral GitHub Org:** `https://github.com/gmes-org` (`gmes-org/gmes`, `gmes-org/gmes-web`, `gmes-org/brain`; private pre-launch pending co-maintainer alignment)
+- **Neutral Home:** `https://gmes.dev` | **Neutral GitHub Org:** `https://github.com/gmes-org` (`gmes-org/gmes` is public; `gmes-org/gmes-web` and `gmes-org/brain` are private)
 - **Format:** Open Neutral Specification + Audited Microkernel Reference Runner (`<= 2,000` kernel LOC, pure Python stdlib, CI-enforced) + User-Space Adapters/Plugins
 - **Builds Upon:** `recall-relay` protocol v1 & Standard v1 (SHA-256 asset locking, 16,000-byte cross-architecture evidence ceiling, lifecycle AI-cost Pareto reporting, and sealed blind grading)
 
