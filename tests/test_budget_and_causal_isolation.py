@@ -60,6 +60,13 @@ class TestBudgetAndCausalIsolation(unittest.TestCase):
                 self.assertEqual([ln for ln in ctx.splitlines() if ln.startswith("[")], [ctx.splitlines()[0]])
                 self.assertEqual(size, len(ctx.encode("utf-8")))
 
+    def test_nothing_follows_a_truncated_item(self) -> None:
+        cut = {"text": "see https://example.com/" + "a" * 300, "kind": "tool"}
+        ctx, size, trunc = pack_items([cut, {"text": "I moved to Oslo", "kind": "user"}], max_bytes=120)
+        self.assertEqual(ctx, "[tool] see https://example.com/")
+        self.assertEqual(size, len(ctx.encode("utf-8")))
+        self.assertGreater(trunc, 0)
+
     def test_track_1a_1b_2_baselines_and_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

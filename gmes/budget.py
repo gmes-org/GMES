@@ -73,7 +73,7 @@ def pack_items(items: Any, *, max_bytes: int = DEFAULT_MAX_BYTES) -> tuple[str, 
         entry = format_item_bytes(item)
         total_raw += len(entry)
         rem = max_bytes - len(out)
-        if rem > 0:
+        if total_raw - len(entry) == len(out):  # nothing follows a truncated item
             out.extend(entry if len(entry) <= rem else snap_utf8_word(entry, rem))
     return out.decode("utf-8", errors="strict"), len(out), max(0, total_raw - len(out))
 
