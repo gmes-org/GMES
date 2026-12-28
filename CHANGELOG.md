@@ -12,3 +12,4 @@ First draft.
 - LongMemEval-S download with a pinned checksum
 - Converters for LoCoMo, LongMemEval-V2, and BEAM
 - Batched ingestion for very long histories
+- **Affects results:** extra lines inside an evidence item are indented, and nothing follows a truncated item

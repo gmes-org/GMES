@@ -48,7 +48,8 @@ Results from different tracks MUST NEVER be merged into a single comparison tabl
 - **Adapter Output:** `ranked_turn_ids`, an ordered list of at most `K` unique canonical turn IDs (`default K = 10`, strictly drawn from the ingested turns).
 - **Packing:** The kernel formats each selected turn identically as:
   `[s000 | 2023-05-20T08:34:00Z | user] <text>\n`
-  stopping at `<= 16,000` UTF-8 bytes (with UTF-8 rune-safe and word-safe truncation if a final item crosses the boundary).
+  with every line after the first indented by two spaces, so text inside an item can never look like a new item header (Track 1B and Track 2 items use the same rule),
+  stopping at `<= 16,000` UTF-8 bytes (with UTF-8 rune-safe and word-safe truncation if a final item crosses the boundary). No item follows a truncated item, on any track.
 - **Tool Calls:** `0` reader tool calls.
 
 ### 4.2 Track 1B: Passive Native Context
