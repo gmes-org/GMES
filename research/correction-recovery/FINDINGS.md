@@ -12,7 +12,29 @@ reader's own confidence as a baseline before adding a learned policy.
 
 [Run the Rust pilot](README.md) · [Source reversal results](results/reversal.csv) · [Verification results](results/verification.csv)
 
-## Directions explored
+## Update after issue 45
+
+**The original AtMem configuration missed decisions that learned
+search recovered.** In the [matched rerun](RERUN.md), upgrading from
+2.9.3 to 2.9.5 with vectors off reproduced the original results.
+Enabling vectors with separate conversation turns raised round 12
+accuracy after checking every answer from 76.3% to 93.8%. Using
+native updates with known correction positions scored 90.4%.
+LEDGE repeated at 85.4%. The original results below remain labeled
+so readers can trace what changed.
+
+| AtMem 2.9.5 | Round 6 linked reversal correct | Round 11 adaptive median | Round 12 final turn in deeper search | Round 12 correct after checking all |
+| --- | ---: | ---: | ---: | ---: |
+| A · Original settings | 60/72 | 15 requests | 119/192 | 879/1,152 |
+| B · Vectors, separate messages | 70/72 | 7 requests | 189/192 | 1,080/1,152 |
+| C · Vectors, native updates | 70/72 | 9 requests | 189/192 | 1,041/1,152 |
+
+In C, adaptive and full history both scored 629/768 on AtMem in
+round 11. Adaptive used 501 checks against 570. Neither had a false
+switch in its 12 eligible stable streams. See the [complete trade-offs](RERUN.md),
+[adapters and settings](adapters/README.md) and [aggregate data](results/rerun/README.md).
+
+## Original twelve rounds
 
 | Round | Question and observation |
 | --- | --- |
@@ -38,7 +60,9 @@ and from 59 to 70 of 72 on LEDGE.
 
 A real later reversal was a harder test. The first four hits omitted the
 new decision in 22 linked assignments and all 22 failed. Linking introduced
-only two additional losses relative to the independent records. A link
+only two additional losses relative to the independent records.
+AtMem accounted for 10 misses and LEDGE for 12. In 20 of the 22
+assignments, the reversal appeared below the four visible hits. A link
 can establish who said something without establishing that it still applies.
 
 ## How fast did trust change?
@@ -92,6 +116,12 @@ confidence questions. During practice the only feedback was whether
 the two answers differed. Model weights stayed fixed. The Rust selector
 fit a regularized linear model to the same reader's own disagreements.
 
+**Configuration warning.** These original engine columns are not a
+like-for-like comparison. AtMem 2.9.3 ran with automatic vectors
+disabled. LEDGE ran in automatic mode with its own byte limit.
+The deeper search returned the final turn in 119/192 complete AtMem
+histories and 163/192 LEDGE histories. See the [2.9.5 rerun](RERUN.md).
+
 | Priority for a second search | AtMem | LEDGE | Correct / 2,304 | Repaired | Damaged |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | No extra checks | 56.1% | 55.9% | 1,290 | 0 | 0 |
@@ -110,6 +140,11 @@ respectively. GPT with practice scored 1.7 answers below GPT without
 practice, with a range of −16.0 to +12.0. These results do not establish
 reliable improvement over the simple confidence baseline.
 
+At four checks per eight answers, Rust scored 1,617.8 correct and
+lowest confidence scored 1,595.4 out of 2,304. The difference computed
+before rounding was +22.5 (conditional paired 95% interval −20.8 to
++66.6). The wider budget also left the advantage uncertain.
+
 In 500 Rust feedback shuffles preserving hit count, owner hit count and
 whether the draft changed, 49 equaled or beat the fitted policy. These
 simple cues explain much of the apparent advantage. One of 864 GPT
@@ -120,16 +155,24 @@ unchanged.
 **The hardest cases.** In 256 assignments where retrieval actually showed
 an earlier commitment or its echo and the owner later reversed it, adding
 the stale material turned 43 correct first answers into errors and fixed
-five. A later search could rescue 32 of those 43 errors. Under the original
-shared budget Rust recovered nine, GPT with practice 17 and lowest
-confidence about 21. In the opposing endings, where the owner reaffirmed
+five. The losses split into 15 in 114 exposed AtMem assignments and
+28 in 142 LEDGE assignments. A later search could rescue 32 of those 43
+errors. Under the original shared budget Rust recovered nine, GPT
+with practice 17 and lowest confidence about 21. In the opposing endings, where the owner reaffirmed
 the commitment, the same added material fixed 42 answers and damaged
 one. This comparison was exploratory. Adding a message can also change
 which other messages rank highly.
 
 **Feedback can be wrong.** Of 2,030 first answers rated at least 90%
-confident, 869 were wrong. When the second search also missed the final
-owner turn, disagreement misidentified whether the first answer was wrong
+confident, 869 were wrong. On complete archives the count was 173/682.
+On incomplete archives it was 696/1,348. Each incomplete pair gave
+identical evidence for two opposite endings. At least 768 of the
+1,014 first errors across **all** confidence levels were unavoidable
+under exact-choice scoring. Readers could say `UNKNOWN`, but it earned
+no credit. The [follow-up](RERUN.md) separates abstentions and exposure.
+
+When the second search also missed the final owner turn, disagreement
+misidentified whether the first answer was wrong
 in 299/612 decisions. With that turn present, the corresponding count
 was 131/1,692.
 
@@ -142,11 +185,13 @@ reassign practice outcomes while preserving the examples.
 
 ## Interpretation and next experiment
 
-The final two rounds used GPT-5.4 and GPT-5.4 mini with isolated local
-AtMem 2.9.3 stores (automatic vectors disabled) and LEDGE 3.5 in automatic
-mode. Identical requests reused responses. Repeated assignments share
-stories. The second read in round 12 changed availability, depth and
-prompt together. The observed scores cannot isolate an engine effect.
+Original rounds 5 through 12 shared the same local storage adapter.
+It disabled automatic vectors on AtMem 2.9.3, built no separate index
+and stored corrections as separate messages. LEDGE 3.5 used automatic
+mode. The final two rounds used GPT-5.4 and GPT-5.4 mini.
+Identical requests reused responses. Repeated assignments share stories.
+The second read in round 12 changed availability, depth and prompt
+together. The observed scores cannot isolate an engine effect.
 
 The neuroscience questions that motivated this work concern interference,
 source memory, confidence and replay. We tested how readers handled

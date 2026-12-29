@@ -1,0 +1,6 @@
+group,comparisons,B_correct,C_correct,only_B_correct,only_C_correct
+all,384,360,347,19,6
+restores_initial,192,182,185,0,3
+keeps_intermediate,192,178,162,19,3
+latest_shown,378,359,346,18,5
+latest_missing,6,1,1,1,1

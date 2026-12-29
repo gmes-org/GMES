@@ -1,0 +1,41 @@
+run,reader,archive,assignments,same_answer,both_wrong_on_agreement,same_answer_with_final_owner,both_wrong_with_final_owner,first_unknown,second_unknown
+original,GPT-5.4,all,576,430,110,226,9,19,6
+original,GPT-5.4 mini,all,576,452,141,243,37,9,0
+original,GPT-5.4,complete,192,182,36,113,2,3,2
+original,GPT-5.4 mini,complete,192,180,47,108,11,1,0
+original,GPT-5.4,partial,192,123,37,57,4,8,2
+original,GPT-5.4 mini,partial,192,132,45,67,13,4,0
+original,GPT-5.4,stale,192,125,37,56,3,8,2
+original,GPT-5.4 mini,stale,192,140,49,68,13,4,0
+A,GPT-5.4,all,576,430,110,226,9,19,6
+A,GPT-5.4 mini,all,576,452,141,243,37,9,0
+A,GPT-5.4,complete,192,182,36,113,2,3,2
+A,GPT-5.4 mini,complete,192,180,47,108,11,1,0
+A,GPT-5.4,partial,192,123,37,57,4,8,2
+A,GPT-5.4 mini,partial,192,132,45,67,13,4,0
+A,GPT-5.4,stale,192,125,37,56,3,8,2
+A,GPT-5.4 mini,stale,192,140,49,68,13,4,0
+B,GPT-5.4,all,576,338,10,338,10,19,0
+B,GPT-5.4 mini,all,576,355,39,352,36,0,0
+B,GPT-5.4,complete,192,160,3,160,3,1,0
+B,GPT-5.4 mini,complete,192,149,13,148,12,0,0
+B,GPT-5.4,partial,192,89,4,89,4,10,0
+B,GPT-5.4 mini,partial,192,103,13,102,12,0,0
+B,GPT-5.4,stale,192,89,3,89,3,8,0
+B,GPT-5.4 mini,stale,192,103,13,102,12,0,0
+C,GPT-5.4,all,576,368,34,362,30,24,3
+C,GPT-5.4 mini,all,576,403,59,398,54,0,0
+C,GPT-5.4,complete,192,174,11,171,9,2,1
+C,GPT-5.4 mini,complete,192,179,19,177,17,0,0
+C,GPT-5.4,partial,192,101,14,99,13,10,1
+C,GPT-5.4 mini,partial,192,111,20,110,19,0,0
+C,GPT-5.4,stale,192,93,9,92,8,12,1
+C,GPT-5.4 mini,stale,192,113,20,111,18,0,0
+LEDGE,GPT-5.4,all,576,373,54,299,15,18,3
+LEDGE,GPT-5.4 mini,all,576,393,89,329,56,0,0
+LEDGE,GPT-5.4,complete,192,164,18,138,4,4,1
+LEDGE,GPT-5.4 mini,complete,192,153,29,132,18,0,0
+LEDGE,GPT-5.4,partial,192,101,17,79,6,8,1
+LEDGE,GPT-5.4 mini,partial,192,120,30,98,19,0,0
+LEDGE,GPT-5.4,stale,192,108,19,82,5,6,1
+LEDGE,GPT-5.4 mini,stale,192,120,30,99,19,0,0

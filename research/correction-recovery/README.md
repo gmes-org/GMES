@@ -3,14 +3,16 @@
 **Can an agent recognize that a well-supported memory is out of date, correct
 its action and leave the next agent a usable record?**
 
-The strongest result from twelve pilot rounds was a limit of source links.
-Showing the owner's original words helped readers resist a stale reminder
-in 139 of 144 assignments, up from 118 when the summary and quote were
-retrieved separately. A later owner reversal could still be missing. The
-linked reader failed all 22 assignments in which that reversal was absent
-from the first four hits.
+**The search settings changed what readers could recover.** In a
+[matched rerun of rounds 6, 11 and 12](RERUN.md), enabling AtMem's
+learned search raised final-message retrieval from 119 to 189 of 192
+complete histories on the deeper check. With separate messages,
+accuracy after checking every answer rose from 76.3% to 93.8%.
+Explicit updates put more final decisions in the first four hits,
+but readers made more errors on the deeper check than with separate
+messages. These results describe the tested configurations.
 
-[Research findings and open questions](FINDINGS.md) · [Phase 3 proposal](../../suites/phase3_extensions.md)
+[Original findings](FINDINGS.md) · [Adapter code and synthetic check](adapters/README.md) · [Rerun data](results/rerun/README.md) · [Phase 3 proposal](../../suites/phase3_extensions.md)
 
 ## Try the handoff test
 
@@ -55,9 +57,11 @@ The handoff fixture tests the evaluator. It has deliberately simple policies
 and public development cases. The other examples implement individual
 measurements and decision rules for use with a lab's own adapter. The
 [reversal](results/reversal.csv) and [verification](results/verification.csv)
-tables contain aggregate outcomes of separate model experiments. Repeating
-those experiments requires new conversations, a reader and memory systems.
-Raw conversations, answer keys, model traces and engines are excluded.
+tables contain the original observations. The [rerun tables](results/rerun/README.md)
+keep those observations separate from the follow-up. The optional Python
+adapters include a synthetic example for testing retrieval with local
+engine installations. The Rust fixture requires neither engine.
+Raw conversations, answer keys, model traces and engine binaries are excluded.
 
 This exploratory pilot leaves the GMES kernel, official tracks, budgets,
 submission format and scoring unchanged. Report results by reader and

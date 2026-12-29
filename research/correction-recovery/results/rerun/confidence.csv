@@ -1,0 +1,41 @@
+run,reader,archive,decisions,first_correct,confidence_at_least_90,high_confidence_errors,verify_all_correct
+original,GPT-5.4,all,576,328,482,198,453
+original,GPT-5.4 mini,all,576,318,547,241,426
+original,GPT-5.4,complete,192,149,162,33,151
+original,GPT-5.4 mini,complete,192,136,183,53,142
+original,GPT-5.4,partial,192,89,162,84,151
+original,GPT-5.4 mini,partial,192,91,182,94,142
+original,GPT-5.4,stale,192,90,158,81,151
+original,GPT-5.4 mini,stale,192,91,182,94,142
+A,GPT-5.4,all,576,328,482,198,453
+A,GPT-5.4 mini,all,576,318,547,241,426
+A,GPT-5.4,complete,192,149,162,33,151
+A,GPT-5.4 mini,complete,192,136,183,53,142
+A,GPT-5.4,partial,192,89,162,84,151
+A,GPT-5.4 mini,partial,192,91,182,94,142
+A,GPT-5.4,stale,192,90,158,81,151
+A,GPT-5.4 mini,stale,192,91,182,94,142
+B,GPT-5.4,all,576,339,364,129,555
+B,GPT-5.4 mini,all,576,326,537,231,525
+B,GPT-5.4,complete,192,161,136,11,185
+B,GPT-5.4 mini,complete,192,140,179,46,175
+B,GPT-5.4,partial,192,88,126,66,185
+B,GPT-5.4 mini,partial,192,93,182,94,175
+B,GPT-5.4,stale,192,90,102,52,185
+B,GPT-5.4 mini,stale,192,93,176,91,175
+C,GPT-5.4,all,576,344,394,134,531
+C,GPT-5.4 mini,all,576,349,507,201,510
+C,GPT-5.4,complete,192,167,158,10,177
+C,GPT-5.4 mini,complete,192,162,171,28,170
+C,GPT-5.4,partial,192,88,126,66,177
+C,GPT-5.4 mini,partial,192,93,182,94,170
+C,GPT-5.4,stale,192,89,110,58,177
+C,GPT-5.4 mini,stale,192,94,154,79,170
+LEDGE,GPT-5.4,all,576,329,463,186,510
+LEDGE,GPT-5.4 mini,all,576,315,538,244,474
+LEDGE,GPT-5.4,complete,192,149,161,30,170
+LEDGE,GPT-5.4 mini,complete,192,129,176,57,158
+LEDGE,GPT-5.4,partial,192,89,148,77,170
+LEDGE,GPT-5.4 mini,partial,192,93,184,95,158
+LEDGE,GPT-5.4,stale,192,91,154,79,170
+LEDGE,GPT-5.4 mini,stale,192,93,178,92,158

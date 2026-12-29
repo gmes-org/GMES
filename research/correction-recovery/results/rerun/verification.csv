@@ -1,0 +1,10 @@
+run,full_histories,owner_in_first_four,owner_in_deeper_results,decisions,first_correct,repairs,losses,verify_all_correct,feedback_errors,exposed_to_misleading_stale,lost_after_exposure,improved_after_exposure,recovered_on_deeper_read
+original,192,117,119,1152,646,248,15,879,266,114,15,1,9
+A,192,117,119,1152,646,248,15,879,266,114,15,1,9
+B,192,142,189,1152,665,436,21,1080,70,184,43,4,43
+C,192,183,189,1152,693,363,15,1041,108,192,95,2,92
+LEDGE,192,115,163,1152,644,361,21,984,164,142,28,4,23
+original+LEDGE,384,232,282,2304,1290,609,36,1863,430,256,43,5,32
+A+LEDGE,384,232,282,2304,1290,609,36,1863,430,256,43,5,32
+B+LEDGE,384,257,352,2304,1309,797,42,2064,234,326,71,8,66
+C+LEDGE,384,298,352,2304,1337,724,36,2025,272,334,123,6,115
