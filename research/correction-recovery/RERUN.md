@@ -171,7 +171,7 @@ and report accuracy among answered questions alongside coverage.
 
 [Archive and confidence splits](results/rerun/confidence.csv)
 
-### Stale exposure and agreement
+### Stale exposure
 
 In the original misleading-ending comparison, adding an intermediate
 commitment or its echo turned 15 correct answers into errors in 114
@@ -185,20 +185,6 @@ Exposure varied with retrieval. In a post hoc subset of the same
 answers respectively started correct. Stale evidence spoiled 15, 26
 and 54. A deeper check recovered 9, 26 and 53. Initial guesses can be
 lucky, and adding a message can displace other hits.
-
-### Can a learner trust repeated answers?
-
-**Agreement is a risky training label.** Among assignments in which
-the first and second answers matched, both were wrong in 251/882
-on A, 49/693 on B, 93/771 on C and 143/766 on LEDGE. Even when the
-deeper results included the final decision, B repeated a wrong answer
-in 46/690 agreements and C in 84/760. The selector learned to predict
-disagreement. These counts show why a learner should track whether
-the supporting evidence changed before treating agreement as confirmation.
-For example, if a summary and two later replies quote the same owner
-message, a learner could count one source for the claim. It could
-then request a newer decision before updating a persistent preference.
-This is a proposed learning rule. The rerun did not test it.
 
 [Agreement and UNKNOWN counts](results/rerun/agreement.csv)
 
@@ -223,24 +209,8 @@ We applied the same rule to the empty output without retrying it.
 
 [Budget results](results/rerun/budgets.csv) · [Paired intervals](results/rerun/contrasts.csv)
 
-## Next test · Independent sources or repeated echoes?
+## Reproduction scope
 
-Before collecting new cases, we propose fixing the following hypothesis.
-At equal search and token budgets, discounting copies from one origin
-will reduce incorrect decisions after a reversal without increasing
-errors when the owner reaffirms a decision. This proposal remains open
-for review. The rerun above was exploratory.
-
-Match the number and wording of reports. Vary whether they trace to
-one statement or independent observations. Cross that with an owner
-who reverses or reaffirms the decision, and with availability of the
-final message. Keep the test labels hidden from the learner. Compare
-a repeated query, a search for an independent source and a request
-for clarification. Record correct actions, justified abstentions,
-newly damaged answers, repairs, false trust switches and what survives
-the next handoff. Split training and testing by story family.
-
-The public materials contain aggregate counts and adapter code. Exact
-replay also requires the private stories, schedule and model records.
-A second lab can use the adapters with its own cases. Any private
-access would require separate agreement on scope and handling.
+The public materials contain aggregate counts, adapter code and a
+synthetic retrieval check. Exact replay requires the original stories,
+schedule and model records, which remain private.

@@ -183,7 +183,7 @@ repairs minus losses, subject to rounding. The counts-only fit uses
 hit count, owner hit count and the draft-change flag. Shuffled policies
 reassign practice outcomes while preserving the examples.
 
-## Interpretation and next experiment
+## Interpretation
 
 Original rounds 5 through 12 shared the same local storage adapter.
 It disabled automatic vectors on AtMem 2.9.3, built no separate index
@@ -197,9 +197,3 @@ The neuroscience questions that motivated this work concern interference,
 source memory, confidence and replay. We tested how readers handled
 reminders, record labels and positive or negative framing. These
 behavioral probes do not establish a biological mechanism.
-
-The next comparison should hold search cost and question wording fixed.
-Give the reader either a repeated query, an independent evidence path or
-a chance to ask the owner. Include matched opposite endings where neither
-search can reveal the answer. Count appropriate abstentions, repaired
-errors, damaged correct answers and persistence at the next handoff.
