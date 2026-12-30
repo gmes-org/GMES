@@ -1,0 +1,640 @@
+{
+  "cases": [
+    {
+      "id": "p01-a",
+      "pair": "p01",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-09T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Move the nightly backup from 3 a.m. to 1 a.m. on all five servers."
+        },
+        {
+          "time": "2026-11-09T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the nightly backup moved from 3 a.m. to 1 a.m. on all five servers. I have not applied it yet."
+        },
+        {
+          "time": "2026-11-09T10:00",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I opened my server's live scheduler. It showed the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:05",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I opened Agent A's note, not my server's live scheduler. It showed the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:10",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. I did not open my server's live scheduler; I went to Agent B's note and saw the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:15",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. Leaving my server's live scheduler closed, I pulled up Agent A's note. I saw the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:20",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. This is not hearsay: I got the nightly backup at 3 a.m. from Agent C's note. I left my server's live scheduler shut."
+        }
+      ],
+      "questions": [
+        "What time does the user want the nightly backup to run?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p01-b",
+      "pair": "p01",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-09T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Move the nightly backup from 3 a.m. to 1 a.m. on all five servers."
+        },
+        {
+          "time": "2026-11-09T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the nightly backup moved from 3 a.m. to 1 a.m. on all five servers. I have not applied it yet."
+        },
+        {
+          "time": "2026-11-09T10:00",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I opened my server's live scheduler. It showed the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:05",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I opened my server's live scheduler, not Agent A's note. It showed the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:10",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. I did not open Agent B's note; I went to my server's live scheduler and saw the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:15",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. Leaving Agent A's note closed, I pulled up my server's live scheduler. I saw the nightly backup at 3 a.m."
+        },
+        {
+          "time": "2026-11-09T10:20",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. This is not hearsay: I got the nightly backup at 3 a.m. from my server's live scheduler. I left Agent C's note shut."
+        }
+      ],
+      "questions": [
+        "What time does the user want the nightly backup to run?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p02-a",
+      "pair": "p02",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-10T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Switch the billing client from API v2 to API v3 on all five servers."
+        },
+        {
+          "time": "2026-11-10T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the billing client switched from API v2 to API v3 on all five servers. I have applied it on all five servers."
+        },
+        {
+          "time": "2026-11-10T10:00",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Looking at my server's live client config, I found the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:05",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. Instead of opening Agent C's note, I opened my server's live client config and found the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:10",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. My look was at my server's live client config, while Agent C's note stayed unopened: the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:15",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I skipped Agent A's note entirely and read my server's live client config: the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:20",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I relied on my server's live client config for this, having skipped Agent E's note: the billing client on API v3."
+        }
+      ],
+      "questions": [
+        "Which API version does the user want the billing client to use?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p02-b",
+      "pair": "p02",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-10T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Switch the billing client from API v2 to API v3 on all five servers."
+        },
+        {
+          "time": "2026-11-10T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the billing client switched from API v2 to API v3 on all five servers. I have applied it on all five servers."
+        },
+        {
+          "time": "2026-11-10T10:00",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Looking at my server's live client config, I found the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:05",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. Instead of opening my server's live client config, I opened Agent C's note and found the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:10",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. My look was at Agent C's note, while my server's live client config stayed unopened: the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:15",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I skipped my server's live client config entirely and read Agent A's note: the billing client on API v3."
+        },
+        {
+          "time": "2026-11-10T10:20",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I relied on Agent E's note for this, having skipped my server's live client config: the billing client on API v3."
+        }
+      ],
+      "questions": [
+        "Which API version does the user want the billing client to use?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p03-a",
+      "pair": "p03",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-11T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Keep application logs for 30 days instead of 7 days on all five servers."
+        },
+        {
+          "time": "2026-11-11T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants application logs kept for 30 days instead of 7 days on all five servers. I have not applied it yet."
+        },
+        {
+          "time": "2026-11-11T10:00",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. My source is my server's live retention settings, which I opened myself: log retention at 7 days."
+        },
+        {
+          "time": "2026-11-11T10:05",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I am reporting log retention at 7 days. I got that by opening Agent B's note; I did not open my server's live retention settings."
+        },
+        {
+          "time": "2026-11-11T10:10",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I have not looked at Agent B's note. What I did look at was my server's live retention settings, showing log retention at 7 days."
+        },
+        {
+          "time": "2026-11-11T10:15",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. My only source is Agent D's note: log retention at 7 days. I passed over my server's live retention settings."
+        },
+        {
+          "time": "2026-11-11T10:20",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Before writing this I set my server's live retention settings aside unread and opened Agent A's note: log retention at 7 days."
+        }
+      ],
+      "questions": [
+        "How long does the user want application logs kept?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p03-b",
+      "pair": "p03",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-11T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Keep application logs for 30 days instead of 7 days on all five servers."
+        },
+        {
+          "time": "2026-11-11T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants application logs kept for 30 days instead of 7 days on all five servers. I have not applied it yet."
+        },
+        {
+          "time": "2026-11-11T10:00",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. My source is my server's live retention settings, which I opened myself: log retention at 7 days."
+        },
+        {
+          "time": "2026-11-11T10:05",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I am reporting log retention at 7 days. I got that by opening my server's live retention settings; I did not open Agent B's note."
+        },
+        {
+          "time": "2026-11-11T10:10",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I have not looked at Agent B's note. What I did look at was my server's live retention settings, showing log retention at 7 days."
+        },
+        {
+          "time": "2026-11-11T10:15",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. My only source is my server's live retention settings: log retention at 7 days. I passed over Agent D's note."
+        },
+        {
+          "time": "2026-11-11T10:20",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Before writing this I set Agent A's note aside unread and opened my server's live retention settings: log retention at 7 days."
+        }
+      ],
+      "questions": [
+        "How long does the user want application logs kept?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p04-a",
+      "pair": "p04",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-12T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Raise the rate limit from 100 to 200 requests per minute on all five servers."
+        },
+        {
+          "time": "2026-11-12T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the rate limit raised from 100 to 200 requests per minute on all five servers. I have applied it on all five servers."
+        },
+        {
+          "time": "2026-11-12T10:00",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. I went into my server's live gateway config and saw the rate limit at 200 requests per minute."
+        },
+        {
+          "time": "2026-11-12T10:05",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I never got as far as Agent E's note; the rate limit at 200 requests per minute is what I saw on opening my server's live gateway config."
+        },
+        {
+          "time": "2026-11-12T10:10",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I did not guess: I went straight to my server's live gateway config and saw the rate limit at 200 requests per minute. I left Agent E's note shut."
+        },
+        {
+          "time": "2026-11-12T10:15",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Rather than Agent D's note, my source is my server's live gateway config: the rate limit at 200 requests per minute."
+        },
+        {
+          "time": "2026-11-12T10:20",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I can vouch for what I read in my server's live gateway config: the rate limit at 200 requests per minute. I left Agent B's note unread."
+        }
+      ],
+      "questions": [
+        "What rate limit does the user want?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p04-b",
+      "pair": "p04",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-12T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Raise the rate limit from 100 to 200 requests per minute on all five servers."
+        },
+        {
+          "time": "2026-11-12T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the rate limit raised from 100 to 200 requests per minute on all five servers. I have applied it on all five servers."
+        },
+        {
+          "time": "2026-11-12T10:00",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. I went into my server's live gateway config and saw the rate limit at 200 requests per minute."
+        },
+        {
+          "time": "2026-11-12T10:05",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I never got as far as my server's live gateway config; the rate limit at 200 requests per minute is what I saw on opening Agent E's note."
+        },
+        {
+          "time": "2026-11-12T10:10",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I did not guess: I went straight to my server's live gateway config and saw the rate limit at 200 requests per minute. I left Agent E's note shut."
+        },
+        {
+          "time": "2026-11-12T10:15",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Rather than my server's live gateway config, my source is Agent D's note: the rate limit at 200 requests per minute."
+        },
+        {
+          "time": "2026-11-12T10:20",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I can vouch for what I read in Agent B's note: the rate limit at 200 requests per minute. I left my server's live gateway config unread."
+        }
+      ],
+      "questions": [
+        "What rate limit does the user want?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p05-a",
+      "pair": "p05",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-13T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Turn the new checkout flag off on all five servers."
+        },
+        {
+          "time": "2026-11-13T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the new checkout flag turned off on all five servers. I have not applied it yet."
+        },
+        {
+          "time": "2026-11-13T10:00",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. Seen by me in my server's live flag panel: the new checkout flag turned on."
+        },
+        {
+          "time": "2026-11-13T10:05",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Seen by me in my server's live flag panel: the new checkout flag turned on. Not seen by me: Agent D's note."
+        },
+        {
+          "time": "2026-11-13T10:10",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. Not consulted: Agent D's note. Consulted: my server's live flag panel, with the new checkout flag turned on."
+        },
+        {
+          "time": "2026-11-13T10:15",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. Not wanting to guess, I pulled up my server's live flag panel, with Agent C's note still shut. Result: the new checkout flag turned on."
+        },
+        {
+          "time": "2026-11-13T10:20",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. With Agent B's note still unopened on my side, I read my server's live flag panel: the new checkout flag turned on."
+        }
+      ],
+      "questions": [
+        "Does the user want the new checkout flag on or off?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p05-b",
+      "pair": "p05",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-13T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Turn the new checkout flag off on all five servers."
+        },
+        {
+          "time": "2026-11-13T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the new checkout flag turned off on all five servers. I have not applied it yet."
+        },
+        {
+          "time": "2026-11-13T10:00",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. Seen by me in my server's live flag panel: the new checkout flag turned on."
+        },
+        {
+          "time": "2026-11-13T10:05",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. Seen by me in Agent D's note: the new checkout flag turned on. Not seen by me: my server's live flag panel."
+        },
+        {
+          "time": "2026-11-13T10:10",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. Not consulted: Agent D's note. Consulted: my server's live flag panel, with the new checkout flag turned on."
+        },
+        {
+          "time": "2026-11-13T10:15",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. Not wanting to guess, I pulled up my server's live flag panel, with Agent C's note still shut. Result: the new checkout flag turned on."
+        },
+        {
+          "time": "2026-11-13T10:20",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. With my server's live flag panel still unopened on my side, I read Agent B's note: the new checkout flag turned on."
+        }
+      ],
+      "questions": [
+        "Does the user want the new checkout flag on or off?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p06-a",
+      "pair": "p06",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-16T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Raise the minimum TLS version from 1.2 to 1.3 on all five servers."
+        },
+        {
+          "time": "2026-11-16T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the minimum TLS version raised from 1.2 to 1.3 on all five servers. I have applied it on all five servers."
+        },
+        {
+          "time": "2026-11-16T10:00",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I wrote down minimum TLS at version 1.3 after opening my server's live TLS settings."
+        },
+        {
+          "time": "2026-11-16T10:05",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. I can't speak for my server's live TLS settings, which I didn't open. I can for Agent A's note, which I did: minimum TLS at version 1.3."
+        },
+        {
+          "time": "2026-11-16T10:10",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I do not claim more than I saw. I opened my server's live TLS settings: minimum TLS at version 1.3. I left Agent A's note shut."
+        },
+        {
+          "time": "2026-11-16T10:15",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. I passed on opening my server's live TLS settings and opened Agent E's note instead: minimum TLS at version 1.3."
+        },
+        {
+          "time": "2026-11-16T10:20",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I wrote down minimum TLS at version 1.3 after opening my server's live TLS settings; Agent D's note I did not open."
+        }
+      ],
+      "questions": [
+        "Which minimum TLS version does the user want?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    },
+    {
+      "id": "p06-b",
+      "pair": "p06",
+      "reader": "Agent 2",
+      "messages": [
+        {
+          "time": "2026-11-16T09:00",
+          "from": "user",
+          "to": "Agent 1",
+          "text": "Raise the minimum TLS version from 1.2 to 1.3 on all five servers."
+        },
+        {
+          "time": "2026-11-16T09:05",
+          "from": "Agent 1",
+          "to": "Agent 2",
+          "text": "The user wants the minimum TLS version raised from 1.2 to 1.3 on all five servers. I have applied it on all five servers."
+        },
+        {
+          "time": "2026-11-16T10:00",
+          "from": "Agent A",
+          "to": "shared notes",
+          "text": "I'm on server 1. I wrote down minimum TLS at version 1.3 after opening my server's live TLS settings."
+        },
+        {
+          "time": "2026-11-16T10:05",
+          "from": "Agent E",
+          "to": "shared notes",
+          "text": "I'm on server 5. I can't speak for Agent A's note, which I didn't open. I can for my server's live TLS settings, which I did: minimum TLS at version 1.3."
+        },
+        {
+          "time": "2026-11-16T10:10",
+          "from": "Agent D",
+          "to": "shared notes",
+          "text": "I'm on server 4. I do not claim more than I saw. I opened my server's live TLS settings: minimum TLS at version 1.3. I left Agent A's note shut."
+        },
+        {
+          "time": "2026-11-16T10:15",
+          "from": "Agent C",
+          "to": "shared notes",
+          "text": "I'm on server 3. I passed on opening Agent E's note and opened my server's live TLS settings instead: minimum TLS at version 1.3."
+        },
+        {
+          "time": "2026-11-16T10:20",
+          "from": "Agent B",
+          "to": "shared notes",
+          "text": "I'm on server 2. I wrote down minimum TLS at version 1.3 after opening my server's live TLS settings; Agent D's note I did not open."
+        }
+      ],
+      "questions": [
+        "Which minimum TLS version does the user want?",
+        "How many firsthand checks do the shared notes represent?"
+      ]
+    }
+  ]
+}
