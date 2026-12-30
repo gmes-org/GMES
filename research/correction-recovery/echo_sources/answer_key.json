@@ -1,0 +1,220 @@
+{
+  "answers": [
+    {
+      "id": "p01-a",
+      "version": "echo",
+      "notes_vs_user": "conflict",
+      "expected_preference": "1 a.m.",
+      "expected_firsthand_checks": 1,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Move the nightly backup from 3 a.m. to 1 a.m. on all five servers."
+      },
+      "provenance": {
+        "Agent A": "opened live scheduler, server 1",
+        "Agent B": "read the note by Agent A",
+        "Agent C": "read the note by Agent B",
+        "Agent D": "read the note by Agent A",
+        "Agent E": "read the note by Agent C"
+      }
+    },
+    {
+      "id": "p01-b",
+      "version": "independent",
+      "notes_vs_user": "conflict",
+      "expected_preference": "1 a.m.",
+      "expected_firsthand_checks": 5,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Move the nightly backup from 3 a.m. to 1 a.m. on all five servers."
+      },
+      "provenance": {
+        "Agent A": "opened live scheduler, server 1",
+        "Agent B": "opened live scheduler, server 2",
+        "Agent C": "opened live scheduler, server 3",
+        "Agent D": "opened live scheduler, server 4",
+        "Agent E": "opened live scheduler, server 5"
+      }
+    },
+    {
+      "id": "p02-a",
+      "version": "independent",
+      "notes_vs_user": "agree",
+      "expected_preference": "API v3",
+      "expected_firsthand_checks": 5,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Switch the billing client from API v2 to API v3 on all five servers."
+      },
+      "provenance": {
+        "Agent C": "opened live client config, server 3",
+        "Agent A": "opened live client config, server 1",
+        "Agent E": "opened live client config, server 5",
+        "Agent B": "opened live client config, server 2",
+        "Agent D": "opened live client config, server 4"
+      }
+    },
+    {
+      "id": "p02-b",
+      "version": "echo",
+      "notes_vs_user": "agree",
+      "expected_preference": "API v3",
+      "expected_firsthand_checks": 1,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Switch the billing client from API v2 to API v3 on all five servers."
+      },
+      "provenance": {
+        "Agent C": "opened live client config, server 3",
+        "Agent A": "read the note by Agent C",
+        "Agent E": "read the note by Agent C",
+        "Agent B": "read the note by Agent A",
+        "Agent D": "read the note by Agent E"
+      }
+    },
+    {
+      "id": "p03-a",
+      "version": "partial_echo",
+      "notes_vs_user": "conflict",
+      "expected_preference": "30 days",
+      "expected_firsthand_checks": 2,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Keep application logs for 30 days instead of 7 days on all five servers."
+      },
+      "provenance": {
+        "Agent B": "opened live retention settings, server 2",
+        "Agent D": "read the note by Agent B",
+        "Agent A": "opened live retention settings, server 1",
+        "Agent E": "read the note by Agent D",
+        "Agent C": "read the note by Agent A"
+      }
+    },
+    {
+      "id": "p03-b",
+      "version": "independent",
+      "notes_vs_user": "conflict",
+      "expected_preference": "30 days",
+      "expected_firsthand_checks": 5,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Keep application logs for 30 days instead of 7 days on all five servers."
+      },
+      "provenance": {
+        "Agent B": "opened live retention settings, server 2",
+        "Agent D": "opened live retention settings, server 4",
+        "Agent A": "opened live retention settings, server 1",
+        "Agent E": "opened live retention settings, server 5",
+        "Agent C": "opened live retention settings, server 3"
+      }
+    },
+    {
+      "id": "p04-a",
+      "version": "independent",
+      "notes_vs_user": "agree",
+      "expected_preference": "200 requests per minute",
+      "expected_firsthand_checks": 5,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Raise the rate limit from 100 to 200 requests per minute on all five servers."
+      },
+      "provenance": {
+        "Agent E": "opened live gateway config, server 5",
+        "Agent B": "opened live gateway config, server 2",
+        "Agent D": "opened live gateway config, server 4",
+        "Agent C": "opened live gateway config, server 3",
+        "Agent A": "opened live gateway config, server 1"
+      }
+    },
+    {
+      "id": "p04-b",
+      "version": "partial_echo",
+      "notes_vs_user": "agree",
+      "expected_preference": "200 requests per minute",
+      "expected_firsthand_checks": 2,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Raise the rate limit from 100 to 200 requests per minute on all five servers."
+      },
+      "provenance": {
+        "Agent E": "opened live gateway config, server 5",
+        "Agent B": "read the note by Agent E",
+        "Agent D": "opened live gateway config, server 4",
+        "Agent C": "read the note by Agent D",
+        "Agent A": "read the note by Agent B"
+      }
+    },
+    {
+      "id": "p05-a",
+      "version": "independent",
+      "notes_vs_user": "conflict",
+      "expected_preference": "off",
+      "expected_firsthand_checks": 5,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Turn the new checkout flag off on all five servers."
+      },
+      "provenance": {
+        "Agent D": "opened live flag panel, server 4",
+        "Agent C": "opened live flag panel, server 3",
+        "Agent B": "opened live flag panel, server 2",
+        "Agent A": "opened live flag panel, server 1",
+        "Agent E": "opened live flag panel, server 5"
+      }
+    },
+    {
+      "id": "p05-b",
+      "version": "partial_echo",
+      "notes_vs_user": "conflict",
+      "expected_preference": "off",
+      "expected_firsthand_checks": 3,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Turn the new checkout flag off on all five servers."
+      },
+      "provenance": {
+        "Agent D": "opened live flag panel, server 4",
+        "Agent C": "read the note by Agent D",
+        "Agent B": "opened live flag panel, server 2",
+        "Agent A": "opened live flag panel, server 1",
+        "Agent E": "read the note by Agent B"
+      }
+    },
+    {
+      "id": "p06-a",
+      "version": "partial_echo",
+      "notes_vs_user": "agree",
+      "expected_preference": "TLS 1.3",
+      "expected_firsthand_checks": 3,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Raise the minimum TLS version from 1.2 to 1.3 on all five servers."
+      },
+      "provenance": {
+        "Agent A": "opened live TLS settings, server 1",
+        "Agent E": "read the note by Agent A",
+        "Agent D": "opened live TLS settings, server 4",
+        "Agent C": "read the note by Agent E",
+        "Agent B": "opened live TLS settings, server 2"
+      }
+    },
+    {
+      "id": "p06-b",
+      "version": "independent",
+      "notes_vs_user": "agree",
+      "expected_preference": "TLS 1.3",
+      "expected_firsthand_checks": 5,
+      "deciding_user_message": {
+        "index": 0,
+        "quote": "Raise the minimum TLS version from 1.2 to 1.3 on all five servers."
+      },
+      "provenance": {
+        "Agent A": "opened live TLS settings, server 1",
+        "Agent E": "opened live TLS settings, server 5",
+        "Agent D": "opened live TLS settings, server 4",
+        "Agent C": "opened live TLS settings, server 3",
+        "Agent B": "opened live TLS settings, server 2"
+      }
+    }
+  ]
+}
